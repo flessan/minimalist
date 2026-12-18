@@ -59,6 +59,12 @@ jobs:
     - name: Run tests
       run: bash scripts/ci-cargo.sh test --locked
 
+    - name: Task creation and mouse through Linux PTY
+      if: matrix.os == 'ubuntu-latest' && matrix.rust == 'stable'
+      run: |
+        python3 -m pip install pyte==0.8.2
+        python3 tests/interaction.py || { echo "::error::PTY interaction failed"; exit 1; }
+
     - name: Build release
       run: cargo build --release --locked --verbose
 

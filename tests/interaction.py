@@ -1,0 +1,113 @@
+"""End-to-end input against the real TUI with only the network backend replaced."""
+import datetime
+import fcntl
+import json
+import os
+from pathlib import Path
+import pty
+import select
+import struct
+import subprocess
+import tempfile
+import termios
+import time
+
+import pyte
+
+
+def fixture():
+    build = subprocess.check_output(['cargo', 'test', '--locked', '--lib', '--no-run', '--message-format=json'])
+    return next(e['executable'] for e in map(json.loads, build.splitlines())
+                if e.get('executable') and e['target']['name'] == 'minimalist')
+
+
+def mouse(x, y, button=0):
+    return f'\033[<{button};{x+1};{y+1}M'.encode()
+
+
+def exercise(root):
+    config = root / 'minimalist/config.toml'
+    config.parent.mkdir()
+    config.write_text('[ui]\nsidebar_width=25\npreview_width=35\n[keybindings]\ncreate_task="n"\n')
+    master, slave = pty.openpty()
+    width, height = 132, 28
+    fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', height, width, 0, 0))
+    screen = pyte.Screen(width, height)
+    stream = pyte.ByteStream(screen)
+    env = dict(os.environ, XDG_CONFIG_HOME=str(root), XDG_DATA_HOME=str(root), TERM='xterm-256color')
+    env.pop('TODOIST_API_TOKEN', None)
+    proc = subprocess.Popen([fixture(), '--ignored', '--nocapture', '--exact',
+                             'sync::tasks::tests::interactive_fixture'], env=env,
+                            stdin=slave, stdout=slave, stderr=slave)
+
+    def send(data, expected, region=lambda rows: '\n'.join(rows)):
+        if data:
+            os.write(master, data)
+        deadline = time.monotonic() + 6
+        while time.monotonic() < deadline:
+            if select.select([master], [], [], .1)[0]:
+                stream.feed(os.read(master, 65536))
+                if expected in region(screen.display):
+                    return
+        print(f"::error::Missing {expected} after {data!r}", flush=True)
+        raise AssertionError(f'After {data!r}, missing {expected!r}:\n' + '\n'.join(screen.display))
+
+    def click(text, button=0, start=0):
+        for y, line in enumerate(screen.display):
+            x = line.find(text, start)
+            if x >= 0:
+                return mouse(x, y, button)
+        raise AssertionError(f'No mouse target: {text}')
+
+    def preview(rows):
+        return '\n'.join(r[-35:] for r in rows)
+
+    def form(rows):
+        return '\n'.join(r[28:96] for r in rows[7:21])
+
+    def status(rows):
+        return rows[-2]
+
+    try:
+        send(None, 'urgent')
+        send(b'n', 'Inbox', form)
+        send(b'\t', '› Project', form)
+        send(b'\x1b[Z', '› Inbox', form)
+        send(b'\x1b[C', '› Project', form)
+        send(click('› Project'), '› Inbox', form)
+        send(b'First', 'First', form)
+        send(click('Enter · Save'), 'First', preview)
+        send(click('First', 2, 26), 'Actions')
+        send(click('Edit', start=32), 'Edit Task')
+        send(click('Esc · Cancel'), 'First', preview)
+        send(mouse(27, 2), '#Project', preview)
+        send(mouse(27, 2, 65), 'First', preview)
+        send(mouse(3, 1, 65), 'Tomorrow', status)
+        send(b'nSecond\r', 'Second', preview)
+        send(click('Upcoming'), 'Upcoming', status)
+        send(b'n', 'choose due day', form)
+        due = str(datetime.date.today() + datetime.timedelta(days=2))
+        send(b'\x1b[6~', due, form)
+        send(b'Third\r', 'Third', preview)
+        send(mouse(3, 5), '#Project', status)
+        send(b'nFourth\r', 'Fourth', preview)
+        send(click('urgent'), '@urgent', status)
+        send(b'nFifth\r', 'Fifth', preview)
+        assert '@urgent' in preview(screen.display)
+        send(mouse(3, 5, 2), 'Rename')
+        send(b'\x1b', 'Tab panels', lambda rows: rows[-1])
+        send(b'/First', '1 tasks found')
+        send(click('First', start=20), 'First', preview)
+        send(b'\t', 'Menu', lambda rows: rows[-1])
+        os.write(master, b'q')
+        assert proc.wait(timeout=6) == 0
+    finally:
+        if proc.poll() is None:
+            proc.kill()
+            proc.wait()
+        os.close(master)
+        os.close(slave)
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    exercise(Path(tmp))

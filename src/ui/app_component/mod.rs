@@ -51,6 +51,7 @@ pub struct AppComponent {
     last_sync_attempt: Option<Instant>,
     toast: Option<Toast>,
 
+    sidebar_visible: bool,
     workspace: panels::Workspace,
 }
 

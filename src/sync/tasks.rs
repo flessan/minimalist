@@ -530,8 +530,18 @@ mod tests {
             unimplemented!()
         }
 
-        async fn create_task(&self, _args: CreateTaskArgs) -> Result<BackendTask, BackendError> {
-            unimplemented!()
+        async fn create_task(&self, args: CreateTaskArgs) -> Result<BackendTask, BackendError> {
+            let mut task = self.reported.clone();
+            task.remote_id = Uuid::new_v4().to_string();
+            task.project_remote_id = if args.project_remote_id.is_empty() {
+                "inbox".into()
+            } else {
+                args.project_remote_id
+            };
+            task.content = args.content;
+            task.due_date = args.due_date;
+            task.labels = args.labels;
+            Ok(task)
         }
 
         async fn move_task(&self, _remote_id: &str, _project_remote_id: &str) -> Result<(), BackendError> {
@@ -651,6 +661,121 @@ mod tests {
                 .await;
 
         (db_path, storage, service, task_uuid)
+    }
+
+    async fn populated_service() -> (PathBuf, Arc<Mutex<LocalStorage>>, SyncService) {
+        let (path, db, service, _) =
+            test_service("ui", Some(&datetime::format_today()), None, reported_task(None, None)).await;
+        {
+            let guard = db.lock().await;
+            service
+                .store_projects_batch(
+                    &guard.conn,
+                    &[BackendProject {
+                        remote_id: "inbox".into(),
+                        name: "Inbox".into(),
+                        is_inbox: true,
+                        is_favorite: false,
+                        order_index: 1,
+                        color: None,
+                        parent_remote_id: None,
+                    }],
+                )
+                .await
+                .unwrap();
+            service
+                .store_labels_batch(
+                    &guard.conn,
+                    &[BackendLabel {
+                        remote_id: "one".into(),
+                        name: "urgent".into(),
+                        order_index: 1,
+                        is_favorite: false,
+                    }],
+                )
+                .await
+                .unwrap();
+        }
+        (path, db, service)
+    }
+
+    // This test binary, not the distributed application, is the online PTY fixture.
+    #[cfg(target_os = "linux")]
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore = "driven by tests/interaction.py on a Linux pseudo-terminal"]
+    async fn interactive_fixture() {
+        let (path, db, service) = populated_service().await;
+        let (config, warnings) = crate::config::Config::load().unwrap();
+        crate::ui::run_app(service, config, warnings).await.unwrap();
+        teardown(path, db).await;
+    }
+
+    #[tokio::test]
+    async fn creation_through_app_selects_the_persisted_task_in_each_view() {
+        use crate::ui::{
+            app_component::AppComponent,
+            core::{actions::Action, Component, EventType, SidebarSelection as View},
+        };
+        use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+        async fn drain(app: &mut AppComponent, expected: &str) {
+            tokio::time::timeout(std::time::Duration::from_secs(5), async {
+                loop {
+                    for action in app.process_background_actions() {
+                        let action = app.update(action);
+                        app.handle_app_action(action).await;
+                    }
+                    if !app.state.loading
+                        && (expected.is_empty()
+                            || app
+                                .state
+                                .tasks
+                                .iter()
+                                .any(|t| t.content == expected && Some(t.uuid) == app.selected_task_id()))
+                    {
+                        break;
+                    }
+                    tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+                }
+            })
+            .await
+            .unwrap();
+        }
+        let (path, db, service) = populated_service().await;
+        let projects = service.get_projects().await.unwrap();
+        let inbox = projects.iter().find(|p| p.is_inbox_project).unwrap().uuid;
+        let project = projects.iter().find(|p| !p.is_inbox_project).unwrap().uuid;
+        let label = service.get_labels().await.unwrap()[0].uuid;
+        let mut app = AppComponent::new(service.clone(), Default::default(), vec![]);
+        for (view, name, date, destination) in [
+            (View::Today, 'u', Some(0), inbox),
+            (View::Tomorrow, 'b', Some(1), inbox),
+            (View::Project(project), 'c', None, project),
+            (View::Label(label), 'd', None, inbox),
+            (View::Upcoming, 'e', Some(2), inbox),
+        ] {
+            app.handle_app_action(Action::NavigateToSidebar(view)).await;
+            drain(&mut app, "").await;
+            let mut keys = vec![KeyCode::Char('a'), KeyCode::Char(name)];
+            if view == View::Upcoming {
+                keys.push(KeyCode::PageDown);
+            }
+            keys.push(KeyCode::Enter);
+            for code in keys {
+                app.handle_event(EventType::Key(KeyEvent::new(code, KeyModifiers::NONE)))
+                    .await
+                    .unwrap();
+            }
+            drain(&mut app, &name.to_string()).await;
+            assert_eq!(app.state.sidebar_selection, view);
+            let row = service.get_task_by_id(&app.selected_task_id().unwrap()).await.unwrap().unwrap();
+            assert_eq!(row.due_date, date.map(datetime::format_date_with_offset));
+            assert_eq!(row.project_uuid, destination);
+            if view == View::Label(label) {
+                assert_eq!(service.get_tasks_with_label(label).await.unwrap()[0].uuid, row.uuid);
+            }
+        }
+        drop(app);
+        teardown(path, db).await;
     }
 
     async fn teardown(db_path: PathBuf, storage: Arc<Mutex<LocalStorage>>) {

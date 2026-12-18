@@ -193,3 +193,21 @@ fn custom_date_and_time_layouts_are_used() {
     config.display.time_format = "%Q".into();
     assert!(config.validate().is_err());
 }
+
+#[test]
+fn shortcuts_and_panels_load_independently() {
+    let path = std::env::temp_dir().join(format!("{}.toml", uuid::Uuid::new_v4()));
+    std::fs::write(
+        &path,
+        "[ui]\nlayout='split'\npreview_width=27\nshow_footer=false\n[keybindings]\ncreate_task='n'\nquit=7\nmenu='j'\n",
+    )
+    .unwrap();
+    let (cfg, _) = Config::load_from_file(&path).unwrap();
+    std::fs::remove_file(path).unwrap();
+    assert_eq!(cfg.keybindings.resolve('n'), Some('a'));
+    assert_eq!(cfg.keybindings.resolve('a'), None);
+    assert_eq!(cfg.keybindings.resolve('q'), Some('q'));
+    assert_eq!(cfg.shortcut_warnings.len(), 2);
+    assert_eq!(cfg.ui.preview_width, 27);
+    assert!(!cfg.ui.show_footer);
+}
