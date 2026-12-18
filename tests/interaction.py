@@ -95,7 +95,7 @@ def exercise(root):
         send(b'nFourth\r', 'Fourth', preview)
         send(click('urgent'), '@urgent', status)
         send(b'nFifth\r', 'Fifth', preview)
-        assert '@urgent' in preview(screen.display)
+        send(None, '@urgent', preview)
         send(mouse(3, 5, 2), 'Rename')
         send(b'\x1b', 'Tab panels', lambda rows: rows[-1])
         send(b'/First', '1 task found')
@@ -103,6 +103,11 @@ def exercise(root):
         send(b'\t', 'Menu', lambda rows: rows[-1])
         os.write(master, b'q')
         assert proc.wait(timeout=6) == 0
+    except Exception as error:
+        print(f"::error::PTY {type(error).__name__}: {str(error).splitlines()[0] if str(error) else 'assertion'}", flush=True)
+        for y, line in enumerate(screen.display):
+            print(f"::error::row {y} {line.rstrip()}", flush=True)
+        raise
     finally:
         if proc.poll() is None:
             proc.kill()
