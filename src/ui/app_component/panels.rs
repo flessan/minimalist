@@ -611,7 +611,7 @@ impl AppComponent {
                 .wrap(Wrap { trim: false })
                 .block(
                     Block::bordered()
-                        .border_type(if self.workspace.focus == Pane::Preview {
+                        .border_type(if self.workspace.focus == Pane::Preview && theme.thick_focus {
                             ratatui::widgets::BorderType::Thick
                         } else {
                             ratatui::widgets::BorderType::Plain

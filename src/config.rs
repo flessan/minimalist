@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct Config {
+    pub preferences: crate::preferences::Preferences,
     pub ui: UiConfig,
     pub sync: SyncConfig,
     pub display: DisplayConfig,
@@ -154,6 +155,13 @@ impl Config {
     /// Returns any [`ThemeWarning`]s produced by falling back to default colors for
     /// individual `[theme]` values that were missing, malformed, or the wrong type.
     pub fn load() -> Result<(Self, Vec<ThemeWarning>)> {
+        let path = Self::get_xdg_config_dir()?.join("preferences.json");
+        let corrupt = path.try_exists()?;
+        if corrupt {
+            if let Ok(cfg) = Self::read_preferences(&path) {
+                return Ok((cfg, vec![]));
+            }
+        }
         let config_path = Self::find_config_file()?;
 
         let (mut config, warnings) = if let Some(path) = config_path {
@@ -180,6 +188,12 @@ impl Config {
                 }
             }
         }
+        if corrupt {
+            config.shortcut_warnings.push(
+                "Unreadable preferences.json. Using legacy settings; next explicit edit backs up the damaged file."
+                    .into(),
+            );
+        }
         Ok((config, warnings))
     }
 
@@ -198,6 +212,7 @@ impl Config {
             .with_context(|| format!("Failed to parse config file: {}", path.as_ref().display()))?;
 
         let (mut theme, warnings) = Theme::from_raw(raw.theme, &content);
+        let custom = theme.clone();
         match raw.ui.theme_preset.as_str() {
             "graphite" => theme = Theme::default(),
             "ansi" => theme = Theme::ansi(),
@@ -207,6 +222,10 @@ impl Config {
 
         let (keybindings, shortcut_warnings) = Keybindings::load(raw.keybindings);
         let config = Config {
+            preferences: crate::preferences::Preferences {
+                custom: Some(custom),
+                ..Default::default()
+            },
             keybindings,
             shortcut_warnings,
             ui: raw.ui,
@@ -404,6 +423,19 @@ impl Keybindings {
             }
         }
         (result, warnings)
+    }
+    pub(crate) fn assigned(&self, c: char) -> bool {
+        self.0.values().any(|k| *k == c)
+    }
+    pub(crate) fn check(&self) -> Result<()> {
+        let (keys, warnings) = Self::load(
+            self.0
+                .iter()
+                .map(|(k, v)| (k.clone(), toml::Value::String(v.to_string())))
+                .collect(),
+        );
+        anyhow::ensure!(warnings.is_empty() && self.0 == keys.0, "Conflicting or reserved key");
+        Ok(())
     }
     pub fn key(&self, canonical: char) -> char {
         BINDINGS

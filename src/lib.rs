@@ -23,6 +23,7 @@ pub mod backend_registry;
 
 /// Configuration module for managing application settings
 pub mod config;
+pub mod preferences;
 
 /// Application constants and default values
 pub mod constants;

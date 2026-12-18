@@ -62,7 +62,13 @@ impl Log for MinimalistLogger {
         if record.level() > log::Level::Info && record.target() != "minimalist::selector" {
             return;
         }
-        let message = format!("{}", record.args());
+        let message = if record.target() == "minimalist::selector" {
+            record.args().to_string()
+        } else if record.target().starts_with("minimalist") {
+            format!("{} {}", record.level(), record.target())
+        } else {
+            return;
+        };
 
         if let Ok(mut logs) = MEMORY_LOGS.lock() {
             logs.push_back(message.clone());

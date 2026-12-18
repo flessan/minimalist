@@ -660,7 +660,7 @@ impl Component for TaskListComponent {
             Block::default()
                 .borders(Borders::ALL)
                 .style(Style::default().bg(self.theme.pane_surface(self.focused)))
-                .border_type(if self.focused {
+                .border_type(if self.focused && self.theme.thick_focus {
                     BorderType::Thick
                 } else {
                     BorderType::Plain

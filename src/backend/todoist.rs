@@ -28,12 +28,14 @@ fn map_err(e: TodoistError) -> BackendError {
 /// Todoist backend implementation.
 pub struct TodoistBackend {
     wrapper: TodoistWrapper,
+    account_token: String,
 }
 
 impl TodoistBackend {
     /// Create a new Todoist backend with the provided API token.
     pub fn new(api_token: String) -> Self {
         Self {
+            account_token: api_token.clone(),
             wrapper: TodoistWrapper::new(api_token),
         }
     }
@@ -102,6 +104,9 @@ impl TodoistBackend {
 
 #[async_trait]
 impl Backend for TodoistBackend {
+    async fn account(&self, request: super::account::Request) -> Result<super::account::Response, String> {
+        super::account::fetch(&self.account_token, request).await
+    }
     async fn fetch_projects(&self) -> Result<Vec<BackendProject>, BackendError> {
         let mut all_projects = Vec::new();
         let mut cursor: Option<String> = None;

@@ -160,6 +160,17 @@ impl SyncService {
     }
 
     /// Helper to get the current backend instance from the registry.
+    pub(crate) async fn account(
+        &self,
+        request: crate::backend::account::Request,
+    ) -> Result<crate::backend::account::Response, String> {
+        self.get_backend()
+            .await
+            .map_err(|_| "Offline: account unavailable")?
+            .account(request)
+            .await
+    }
+
     async fn get_backend(&self) -> Result<Arc<Box<dyn crate::backend::Backend>>> {
         anyhow::ensure!(
             !self.debug_mode,

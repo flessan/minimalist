@@ -66,6 +66,10 @@ pub struct Theme {
     /// keeps the terminal's own background; set it to override the terminal theme entirely.
     #[serde(with = "color_serde")]
     pub background: Color,
+    #[serde(with = "color_serde")]
+    pub active_surface: Color,
+    pub thick_focus: bool,
+    pub filled_titles: bool,
 }
 
 impl Default for Theme {
@@ -87,6 +91,9 @@ impl Default for Theme {
             border_dim: Color::Rgb(82, 100, 121),
             selection_bg: Color::Rgb(48, 80, 112),
             background: Color::Rgb(16, 23, 32),
+            active_surface: Color::Rgb(23, 34, 47),
+            thick_focus: true,
+            filled_titles: true,
         }
     }
 }
@@ -109,6 +116,9 @@ impl Theme {
             border_dim: Color::Gray,
             selection_bg: Color::DarkGray,
             background: Color::Reset,
+            active_surface: Color::Reset,
+            thick_focus: true,
+            filled_titles: true,
         }
     }
 }
@@ -180,6 +190,9 @@ pub(crate) struct RawTheme {
     border_dim: Option<toml::Spanned<toml::Value>>,
     selection_bg: Option<toml::Spanned<toml::Value>>,
     background: Option<toml::Spanned<toml::Value>>,
+    active_surface: Option<toml::Spanned<toml::Value>>,
+    thick_focus: Option<bool>,
+    filled_titles: Option<bool>,
 }
 
 /// 1-based line number containing the given byte offset into `source`.
@@ -244,6 +257,9 @@ impl Theme {
             border_dim: resolve!(border_dim),
             selection_bg: resolve!(selection_bg),
             background: resolve!(background),
+            active_surface: resolve!(active_surface),
+            thick_focus: raw.thick_focus.unwrap_or(true),
+            filled_titles: raw.filled_titles.unwrap_or(true),
         };
 
         (theme, warnings)
@@ -277,6 +293,11 @@ mod color_serde {
 impl Theme {
     pub(crate) fn pane_title(&self, focused: bool) -> ratatui::style::Style {
         use ratatui::style::{Modifier, Style};
+        if !self.filled_titles {
+            return Style::default()
+                .fg(if focused { self.accent } else { self.text_muted })
+                .add_modifier(Modifier::BOLD);
+        }
         if focused {
             Style::default()
                 .fg(if self.background == Color::Reset {
@@ -291,8 +312,8 @@ impl Theme {
         }
     }
     pub(crate) fn pane_surface(&self, focused: bool) -> Color {
-        if focused && self.background == Color::Rgb(16, 23, 32) {
-            Color::Rgb(23, 34, 47)
+        if focused {
+            self.active_surface
         } else {
             self.background
         }
