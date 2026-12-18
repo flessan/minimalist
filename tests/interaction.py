@@ -47,8 +47,8 @@ def exercise(root):
         while time.monotonic() < deadline:
             if select.select([master], [], [], .1)[0]:
                 stream.feed(os.read(master, 65536))
-                if expected in region(screen.display):
-                    return
+            elif expected in region(screen.display):
+                return
         print(f"::error::Missing {expected} after {data!r}", flush=True)
         for y, line in enumerate(screen.display):
             print(f"::error::row {y} {line.rstrip()}", flush=True)
@@ -72,7 +72,7 @@ def exercise(root):
 
     try:
         send(None, 'urgent')
-        send(b'n', 'Inbox', form)
+        send(b'n', '› Inbox', form)
         send(b'\t', '› Project', form)
         send(b'\x1b[Z', '› Inbox', form)
         send(b'\x1b[C', '› Project', form)
@@ -98,7 +98,7 @@ def exercise(root):
         assert '@urgent' in preview(screen.display)
         send(mouse(3, 5, 2), 'Rename')
         send(b'\x1b', 'Tab panels', lambda rows: rows[-1])
-        send(b'/First', '1 tasks found')
+        send(b'/First', '1 task found')
         send(click('First', start=20), 'First', preview)
         send(b'\t', 'Menu', lambda rows: rows[-1])
         os.write(master, b'q')
