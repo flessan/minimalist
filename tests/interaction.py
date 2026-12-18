@@ -28,7 +28,7 @@ def mouse(x, y, button=0):
 def exercise(root):
     config = root / 'minimalist/config.toml'
     config.parent.mkdir()
-    config.write_text('[ui]\nsidebar_width=25\npreview_width=35\n[keybindings]\ncreate_task="n"\n')
+    config.write_text('[ui]\nicon_mode="plain"\nsidebar_width=25\npreview_width=35\n[keybindings]\ncreate_task="n"\n')
     master, slave = pty.openpty()
     width, height = 132, 28
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', height, width, 0, 0))
@@ -40,6 +40,12 @@ def exercise(root):
                              'sync::tasks::tests::interactive_fixture'], env=env,
                             stdin=slave, stdout=slave, stderr=slave)
 
+    def rows_now():
+        # pyte 0.8.2 display can index an empty continuation cell after a
+        # wide glyph is overwritten. Keep a character per terminal column.
+        return [''.join(screen.buffer[y][x].data or ' ' for x in range(width))
+                for y in range(height)]
+
     def send(data, expected, region=lambda rows: '\n'.join(rows)):
         if data:
             os.write(master, data)
@@ -47,15 +53,15 @@ def exercise(root):
         while time.monotonic() < deadline:
             if select.select([master], [], [], .1)[0]:
                 stream.feed(os.read(master, 65536))
-            elif expected in region(screen.display):
+            elif expected in region(rows_now()):
                 return
         print(f"::error::Missing {expected} after {data!r}", flush=True)
-        for y, line in enumerate(screen.display):
+        for y, line in enumerate(rows_now()):
             print(f"::error::row {y} {line.rstrip()}", flush=True)
-        raise AssertionError(f'After {data!r}, missing {expected!r}:\n' + '\n'.join(screen.display))
+        raise AssertionError(f'After {data!r}, missing {expected!r}:\n' + '\n'.join(rows_now()))
 
     def click(text, button=0, start=0):
-        for y, line in enumerate(screen.display):
+        for y, line in enumerate(rows_now()):
             x = line.find(text, start)
             if x >= 0:
                 return mouse(x, y, button)
@@ -105,7 +111,7 @@ def exercise(root):
         assert proc.wait(timeout=6) == 0
     except Exception as error:
         print(f"::error::PTY {type(error).__name__}: {str(error).splitlines()[0] if str(error) else 'assertion'}", flush=True)
-        for y, line in enumerate(screen.display):
+        for y, line in enumerate(rows_now()):
             print(f"::error::row {y} {line.rstrip()}", flush=True)
         raise
     finally:
