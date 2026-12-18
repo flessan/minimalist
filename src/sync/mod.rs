@@ -73,7 +73,7 @@ pub struct SyncService {
     storage: Arc<Mutex<LocalStorage>>,
     sync_in_progress: Arc<Mutex<bool>>,
     // An older in-flight snapshot must not delete a newly created local row.
-    snapshot_guard: Arc<Mutex<()>>,
+    pub(crate) snapshot_guard: Arc<Mutex<()>>,
     debug_mode: bool,
 }
 

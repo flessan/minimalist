@@ -48,10 +48,8 @@ impl TaskRepository {
     where
         C: ConnectionTrait,
     {
-        Ok(task::Entity::find()
+        Ok(task::Entity::active()
             .filter(task::Column::ProjectUuid.eq(*project_uuid))
-            .order_by_asc(task::Column::IsDeleted)
-            .order_by_asc(task::Column::IsCompleted)
             .order_by_asc(task::Column::OrderIndex)
             .all(conn)
             .await?)
@@ -63,14 +61,12 @@ impl TaskRepository {
         C: ConnectionTrait,
     {
         use sea_orm::sea_query::Expr;
-        Ok(task::Entity::find()
+        Ok(task::Entity::active()
             .filter(
                 Expr::col(task::Column::Content)
                     .like(format!("%{}%", query))
                     .or(Expr::col(task::Column::Description).like(format!("%{}%", query))),
             )
-            .order_by_asc(task::Column::IsDeleted)
-            .order_by_asc(task::Column::IsCompleted)
             .order_by_asc(task::Column::OrderIndex)
             .all(conn)
             .await?)
@@ -81,7 +77,7 @@ impl TaskRepository {
     where
         C: ConnectionTrait,
     {
-        Ok(task::Entity::find()
+        Ok(task::Entity::active()
             .filter(
                 task::Column::Uuid.in_subquery(
                     task_label::Entity::find()
@@ -91,8 +87,6 @@ impl TaskRepository {
                         .into_query(),
                 ),
             )
-            .order_by_asc(task::Column::IsDeleted)
-            .order_by_asc(task::Column::IsCompleted)
             .order_by_asc(task::Column::OrderIndex)
             .all(conn)
             .await?)
@@ -116,10 +110,8 @@ impl TaskRepository {
     where
         C: ConnectionTrait,
     {
-        Ok(task::Entity::find()
+        Ok(task::Entity::active()
             .filter(task::Column::DueDate.eq(tomorrow))
-            .order_by_asc(task::Column::IsDeleted)
-            .order_by_asc(task::Column::IsCompleted)
             .order_by_asc(task::Column::OrderIndex)
             .all(conn)
             .await?)

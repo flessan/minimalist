@@ -158,6 +158,8 @@ impl TaskManager {
         let action_sender = self.action_sender.clone();
 
         let handle = tokio::spawn(async move {
+            // Serialize read + enqueue against mutations so stale data cannot follow success.
+            let _guard = sync_service.snapshot_guard.lock().await;
             match (
                 sync_service.get_projects().await,
                 sync_service.get_labels().await,

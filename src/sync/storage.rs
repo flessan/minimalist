@@ -54,7 +54,23 @@ impl SyncService {
             .await
             .context("Failed to detach cached project hierarchy")?;
 
+        // Keep locally hidden rows for undo while their project still exists.
+        use sea_orm::{QuerySelect, QueryTrait};
+        let live_projects = project::Entity::find()
+            .select_only()
+            .column(project::Column::Uuid)
+            .filter(project::Column::RemoteId.is_in(projects.iter().map(|p| p.remote_id.as_str())))
+            .into_query();
         task::Entity::delete_many()
+            .filter(
+                sea_orm::Condition::any()
+                    .add(task::Column::ProjectUuid.not_in_subquery(live_projects))
+                    .add(
+                        sea_orm::Condition::all()
+                            .add(task::Column::IsDeleted.eq(false))
+                            .add(task::Column::IsCompleted.eq(false)),
+                    ),
+            )
             .filter(task::Column::BackendUuid.eq(self.backend_uuid))
             .filter(task::Column::RemoteId.is_not_in(tasks.iter().map(|task| task.remote_id.as_str())))
             .exec(&transaction)

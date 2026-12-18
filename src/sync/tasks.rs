@@ -2,7 +2,7 @@ use crate::entities::task;
 use crate::repositories::{ProjectRepository, SectionRepository, TaskRepository};
 use crate::sync::SyncService;
 use crate::utils::datetime;
-use anyhow::Result;
+use anyhow::{Context, Result};
 use sea_orm::{ActiveValue, EntityTrait, IntoActiveModel, TransactionTrait};
 use uuid::Uuid;
 
@@ -10,7 +10,8 @@ impl SyncService {
     pub(crate) async fn child_names(&self) -> Result<Vec<(Uuid, String)>> {
         use sea_orm::{ColumnTrait, QueryFilter, QueryOrder, QuerySelect};
         let storage = self.storage.lock().await;
-        Ok(task::Entity::find()
+        Ok(task::Entity::active()
+            .filter(task::Column::BackendUuid.eq(self.backend_uuid))
             .select_only()
             .column(task::Column::ParentUuid)
             .column(task::Column::Content)
@@ -186,6 +187,7 @@ impl SyncService {
 
     /// Update task content
     pub async fn update_task_content(&self, task_uuid: &Uuid, content: &str) -> Result<()> {
+        let _guard = self.snapshot_guard.lock().await;
         // Look up the task's remote_id for backend call
         let remote_id = self.get_task_remote_id(task_uuid).await?;
 
@@ -216,6 +218,7 @@ impl SyncService {
     /// Move a task to another project. The section is cleared: a section belongs
     /// to one project, so it cannot survive the move.
     pub async fn move_task(&self, task_uuid: &Uuid, project_uuid: &Uuid) -> Result<()> {
+        let _guard = self.snapshot_guard.lock().await;
         let remote_id = self.get_task_remote_id(task_uuid).await?;
         let remote_project_id = self.get_project_remote_id(project_uuid).await?;
 
@@ -236,6 +239,7 @@ impl SyncService {
 
     /// Update task due date
     pub async fn update_task_due_date(&self, task_uuid: &Uuid, due_date: Option<&str>) -> Result<()> {
+        let _guard = self.snapshot_guard.lock().await;
         // Look up the task's remote_id for backend call
         let remote_id = self.get_task_remote_id(task_uuid).await?;
 
@@ -268,6 +272,7 @@ impl SyncService {
 
     /// Update task priority
     pub async fn update_task_priority(&self, task_uuid: &Uuid, priority: i32) -> Result<()> {
+        let _guard = self.snapshot_guard.lock().await;
         // Look up the task's remote_id for backend call
         let remote_id = self.get_task_remote_id(task_uuid).await?;
 
@@ -295,68 +300,47 @@ impl SyncService {
         Ok(())
     }
 
-    /// Marks a task as completed via the remote backend and removes it from local storage.
-    ///
-    /// This method completes the task remotely (which automatically handles subtasks)
-    /// and removes it from local storage since completed tasks are not displayed in the UI.
-    /// Subtasks are automatically deleted via database CASCADE constraints.
-    ///
-    /// # Arguments
-    /// * `task_uuid` - The local UUID of the task to complete
-    ///
-    /// # Errors
-    /// Returns an error if the backend call fails or local storage update fails
-    pub async fn complete_task(&self, task_uuid: &Uuid) -> Result<()> {
-        // Look up the task's remote_id for backend call
-        let remote_id = self.get_task_remote_id(task_uuid).await?;
-
-        // Complete the task via backend using remote_id (this handles subtasks automatically)
-        self.get_backend().await?.complete_task(&remote_id).await?;
-
-        // Then mark as completed in local storage (soft completion)
-        let storage = self.storage.lock().await;
-
-        if let Some(task) = TaskRepository::get_by_id(&storage.conn, task_uuid).await? {
-            let mut active_model: task::ActiveModel = task.into_active_model();
-            active_model.is_completed = ActiveValue::Set(true);
-            TaskRepository::update(&storage.conn, active_model).await?;
-        }
-
-        Ok(())
+    pub async fn complete_task(&self, id: &Uuid) -> Result<()> {
+        self.hide_task(id, false).await
+    }
+    pub async fn delete_task(&self, id: &Uuid) -> Result<()> {
+        self.hide_task(id, true).await
     }
 
-    /// Permanently deletes a task via the remote backend and removes it from local storage.
-    ///
-    /// This method performs a hard delete of the task remotely, soft delete locally.
-    /// The task will be permanently removed and cannot be recovered.
-    ///
-    /// # Arguments
-    /// * `task_uuid` - The local UUID of the task to delete
-    ///
-    /// # Errors
-    /// Returns an error if the backend call fails or local storage update fails
-    pub async fn delete_task(&self, task_uuid: &Uuid) -> Result<()> {
-        // Look up the task's remote_id for backend call
-        let remote_id = self.get_task_remote_id(task_uuid).await?;
-
-        // Delete the task via backend using remote_id
-        self.get_backend().await?.delete_task(&remote_id).await?;
-
-        // Then mark as deleted in local storage (soft deletion)
-        let storage = self.storage.lock().await;
-
-        if let Some(task) = TaskRepository::get_by_id(&storage.conn, task_uuid).await? {
-            let mut active_model: task::ActiveModel = task.into_active_model();
-            active_model.is_deleted = ActiveValue::Set(true);
-            TaskRepository::update(&storage.conn, active_model).await?;
+    async fn hide_task(&self, id: &Uuid, delete: bool) -> Result<()> {
+        let _guard = self.snapshot_guard.lock().await;
+        let row = self.get_task_by_id(id).await?.context("Task missing")?;
+        anyhow::ensure!(!row.is_deleted && !row.is_completed, "Task no longer active");
+        let backend = self.get_backend().await?;
+        if delete {
+            backend.delete_task(&row.remote_id).await?;
+        } else {
+            backend.complete_task(&row.remote_id).await?;
         }
-
-        Ok(())
+        let mut model = row.into_active_model();
+        if delete {
+            model.is_deleted = ActiveValue::Set(true);
+        } else {
+            model.is_completed = ActiveValue::Set(true);
+        }
+        self.commit_status(model).await
+    }
+    async fn commit_status(&self, model: task::ActiveModel) -> Result<()> {
+        async {
+            let storage = self.storage.lock().await;
+            let txn = storage.conn.begin().await?;
+            TaskRepository::update(&txn, model).await?;
+            txn.commit().await?;
+            Ok::<(), anyhow::Error>(())
+        }
+        .await
+        .context("Saved in Todoist, but local cache update failed. Sync to recover")
     }
 
     /// Restore a soft-deleted or completed task via the remote backend and locally
     /// For completed tasks, reopens them. For deleted tasks, recreates them via backend.
     pub async fn restore_task(&self, task_id: &Uuid) -> Result<()> {
+        let _guard = self.snapshot_guard.lock().await;
         // First, get the task from local storage to check its state
         let storage = self.storage.lock().await;
         let task = TaskRepository::get_by_id(&storage.conn, task_id)
@@ -378,7 +362,24 @@ impl SyncService {
                 None
             };
 
-            drop(storage); // Release the lock before API call
+            use crate::entities::{label, task_label};
+            use sea_orm::{ColumnTrait, QueryFilter, QuerySelect, QueryTrait};
+            let restore_labels = label::Entity::find()
+                .filter(
+                    label::Column::Uuid.in_subquery(
+                        task_label::Entity::find()
+                            .select_only()
+                            .column(task_label::Column::LabelUuid)
+                            .filter(task_label::Column::TaskUuid.eq(*task_id))
+                            .into_query(),
+                    ),
+                )
+                .all(&storage.conn)
+                .await?
+                .into_iter()
+                .map(|l| l.name)
+                .collect();
+            drop(storage);
 
             // Create the task again via backend
             let task_args = crate::backend::CreateTaskArgs {
@@ -391,99 +392,23 @@ impl SyncService {
                 due_date: task.due_date.clone(),
                 due_datetime: task.due_datetime.clone(),
                 duration: task.duration.clone(),
-                labels: Vec::new(), // Labels will be synced separately
+                labels: restore_labels,
             };
 
             let new_task = self.get_backend().await?.create_task(task_args).await?;
 
-            // Update local storage: remove the old soft-deleted task and add the new one
-            let storage = self.storage.lock().await;
-
-            // Hard delete the old soft-deleted task
-            if let Some(old_task) = TaskRepository::get_by_id(&storage.conn, task_id).await? {
-                TaskRepository::delete(&storage.conn, old_task).await?;
-            }
-
-            // Store the new task (reuse the single task upsert logic)
-            let txn = storage.conn.begin().await?;
-
-            let project_uuid =
-                Self::lookup_project_uuid(&txn, &self.backend_uuid, &new_task.project_remote_id, "task restore")
-                    .await?;
-
-            let section_uuid =
-                Self::lookup_section_uuid(&txn, &self.backend_uuid, new_task.section_remote_id.as_ref()).await?;
-
-            let parent_uuid = if let Some(remote_parent_id) = &new_task.parent_remote_id {
-                TaskRepository::get_by_remote_id(&txn, &self.backend_uuid, remote_parent_id)
-                    .await?
-                    .map(|t| t.uuid)
-            } else {
-                None
-            };
-
-            let local_task = task::ActiveModel {
-                uuid: ActiveValue::Set(Uuid::new_v4()),
-                backend_uuid: ActiveValue::Set(self.backend_uuid),
-                remote_id: ActiveValue::Set(new_task.remote_id),
-                content: ActiveValue::Set(new_task.content),
-                description: ActiveValue::Set(new_task.description),
-                project_uuid: ActiveValue::Set(project_uuid),
-                section_uuid: ActiveValue::Set(section_uuid),
-                parent_uuid: ActiveValue::Set(parent_uuid),
-                priority: ActiveValue::Set(new_task.priority),
-                order_index: ActiveValue::Set(new_task.order_index),
-                due_date: ActiveValue::Set(new_task.due_date),
-                due_datetime: ActiveValue::Set(new_task.due_datetime),
-                is_recurring: ActiveValue::Set(new_task.is_recurring),
-                deadline: ActiveValue::Set(new_task.deadline),
-                duration: ActiveValue::Set(new_task.duration),
-                is_completed: ActiveValue::Set(new_task.is_completed),
-                is_deleted: ActiveValue::Set(false),
-            };
-
-            use sea_orm::sea_query::OnConflict;
-            let mut insert = task::Entity::insert(local_task);
-            insert = insert.on_conflict(
-                OnConflict::columns([task::Column::BackendUuid, task::Column::RemoteId])
-                    .update_columns([
-                        task::Column::Content,
-                        task::Column::Description,
-                        task::Column::ProjectUuid,
-                        task::Column::SectionUuid,
-                        task::Column::ParentUuid,
-                        task::Column::Priority,
-                        task::Column::OrderIndex,
-                        task::Column::DueDate,
-                        task::Column::DueDatetime,
-                        task::Column::IsRecurring,
-                        task::Column::Deadline,
-                        task::Column::Duration,
-                        task::Column::IsCompleted,
-                        task::Column::IsDeleted,
-                    ])
-                    .to_owned(),
-            );
-            insert.exec(&txn).await?;
-
-            txn.commit().await?;
+            let mut model = task.into_active_model();
+            model.remote_id = ActiveValue::Set(new_task.remote_id);
+            model.is_deleted = ActiveValue::Set(false);
+            self.commit_status(model).await
         } else {
-            // For completed tasks, just reopen them
-            let remote_id = task.remote_id.clone();
-            drop(storage); // Release the lock before API call
-            self.get_backend().await?.reopen_task(&remote_id).await?;
-
-            // Clear local completion flag
-            let storage = self.storage.lock().await;
-
-            if let Some(task) = TaskRepository::get_by_id(&storage.conn, task_id).await? {
-                let mut active_model: task::ActiveModel = task.into_active_model();
-                active_model.is_completed = ActiveValue::Set(false);
-                TaskRepository::update(&storage.conn, active_model).await?;
-            }
+            anyhow::ensure!(task.is_completed, "Task already active");
+            drop(storage);
+            self.get_backend().await?.reopen_task(&task.remote_id).await?;
+            let mut model = task.into_active_model();
+            model.is_completed = ActiveValue::Set(false);
+            self.commit_status(model).await
         }
-
-        Ok(())
     }
 }
 
@@ -503,6 +428,7 @@ mod tests {
 
     /// A backend that reports a canned task back from `update_task` and simulates a section outage during sync.
     struct FakeBackend {
+        remote: Arc<Mutex<String>>,
         reported: BackendTask,
     }
 
@@ -545,6 +471,7 @@ mod tests {
         }
 
         async fn create_task(&self, args: CreateTaskArgs) -> Result<BackendTask, BackendError> {
+            *self.remote.lock().await = "active".into();
             let mut task = self.reported.clone();
             task.remote_id = Uuid::new_v4().to_string();
             task.project_remote_id = if args.project_remote_id.is_empty() {
@@ -563,15 +490,30 @@ mod tests {
         }
 
         async fn delete_task(&self, _remote_id: &str) -> Result<(), BackendError> {
-            unimplemented!()
+            let mut remote = self.remote.lock().await;
+            if *remote == "fail" {
+                return Err(BackendError::Network("offline".into()));
+            }
+            *remote = "deleted".into();
+            Ok(())
         }
 
         async fn complete_task(&self, _remote_id: &str) -> Result<(), BackendError> {
-            unimplemented!()
+            let mut remote = self.remote.lock().await;
+            if *remote == "fail" {
+                return Err(BackendError::Network("offline".into()));
+            }
+            *remote = "completed".into();
+            Ok(())
         }
 
         async fn reopen_task(&self, _remote_id: &str) -> Result<(), BackendError> {
-            unimplemented!()
+            let mut remote = self.remote.lock().await;
+            if *remote == "fail" {
+                return Err(BackendError::Network("offline".into()));
+            }
+            *remote = "active".into();
+            Ok(())
         }
 
         async fn create_label(&self, _args: CreateLabelArgs) -> Result<BackendLabel, BackendError> {
@@ -670,9 +612,15 @@ mod tests {
         .unwrap();
 
         let storage = Arc::new(Mutex::new(storage));
-        let service =
-            SyncService::new_for_test_with_backend(storage.clone(), backend_uuid, Box::new(FakeBackend { reported }))
-                .await;
+        let service = SyncService::new_for_test_with_backend(
+            storage.clone(),
+            backend_uuid,
+            Box::new(FakeBackend {
+                reported,
+                remote: Default::default(),
+            }),
+        )
+        .await;
 
         (db_path, storage, service, task_uuid)
     }
@@ -789,6 +737,62 @@ mod tests {
             }
         }
         drop(app);
+        teardown(path, db).await;
+    }
+
+    #[tokio::test]
+    async fn remote_and_cache_visibility_follow_confirmed_mutations() {
+        use sea_orm::ConnectionTrait;
+        let today = datetime::format_today();
+        let (path, db, original, id) = test_service("status", Some(&today), None, reported_task(None, None)).await;
+        let remote = Arc::new(Mutex::new(String::from("fail")));
+        let service = SyncService::new_for_test_with_backend(
+            db.clone(),
+            original.backend_uuid,
+            Box::new(FakeBackend {
+                reported: reported_task(Some(&today), None),
+                remote: remote.clone(),
+            }),
+        )
+        .await;
+        let project = service.get_task_by_id(&id).await.unwrap().unwrap().project_uuid;
+        assert!(service.complete_task(&id).await.is_err());
+        assert_eq!(service.get_tasks_for_today().await.unwrap().len(), 1);
+        *remote.lock().await = "active".into();
+        for deleted in [false, true] {
+            if deleted {
+                service.delete_task(&id).await.unwrap();
+            } else {
+                service.complete_task(&id).await.unwrap();
+            }
+            assert_eq!(*remote.lock().await, if deleted { "deleted" } else { "completed" });
+            let row = service.get_task_by_id(&id).await.unwrap().unwrap();
+            assert_eq!((row.is_completed, row.is_deleted), (!deleted, deleted));
+            assert!(service.get_tasks_for_today().await.unwrap().is_empty());
+            assert!(service.get_tasks_for_upcoming().await.unwrap().is_empty());
+            assert!(service.get_tasks_for_project(&project).await.unwrap().is_empty());
+            assert!(service.search_tasks("Task").await.unwrap().is_empty());
+            service.restore_task(&id).await.unwrap();
+            assert_eq!(*remote.lock().await, "active");
+            assert_eq!(service.get_tasks_for_today().await.unwrap()[0].uuid, id);
+        }
+        let table = <task::Entity as sea_orm::EntityName>::table_name(&task::Entity);
+        db.lock()
+            .await
+            .conn
+            .execute_unprepared(&format!(
+                "CREATE TRIGGER block_write BEFORE UPDATE ON {table} BEGIN SELECT RAISE(ABORT,'full'); END"
+            ))
+            .await
+            .unwrap();
+        assert!(service
+            .complete_task(&id)
+            .await
+            .unwrap_err()
+            .to_string()
+            .contains("Saved in Todoist"));
+        assert_eq!(*remote.lock().await, "completed");
+        assert_eq!(service.get_tasks_for_today().await.unwrap().len(), 1);
         teardown(path, db).await;
     }
 
