@@ -47,11 +47,12 @@ impl Workspace {
                 Pane::Tasks => self.tasks,
                 Pane::Preview => self.preview,
             };
-            if if self.single {
+            let visible = if self.single {
                 self.available[self.focus as usize]
             } else {
                 !area.is_empty()
-            } {
+            };
+            if visible {
                 break;
             }
         }
@@ -134,7 +135,7 @@ impl AppComponent {
                 ui.stack_percent = 37;
                 ui.sidebar_width = 30;
                 ui.preview_width = 38;
-                ui.layout = "auto".into();
+                ui.layout = "master-stack".into();
                 ui.show_preview = true;
                 self.sidebar_visible = true;
                 self.workspace = Workspace::default();
@@ -245,6 +246,23 @@ impl AppComponent {
             };
             key.code = Key::Char(mapped);
         }
+        if self.config.ui.layout == "master-stack"
+            && !self.workspace.single
+            && !self.workspace.detail
+            && !self.workspace.preview.is_empty()
+        {
+            match (key.modifiers.contains(KeyModifiers::ALT), key.code) {
+                (true, Key::Down) => {
+                    self.workspace.focus = Pane::Preview;
+                    return Action::None;
+                }
+                (true, Key::Up) => {
+                    self.workspace.focus = Pane::Tasks;
+                    return Action::None;
+                }
+                _ => {}
+            }
+        }
         let direction = match key.code {
             Key::Down | Key::Char('j') => Some(false),
             Key::Up | Key::Char('k') => Some(true),
@@ -351,9 +369,15 @@ impl AppComponent {
             mouse.kind = Mouse::Down(MouseButton::Left);
         }
         let ws = &mut self.workspace;
+        if ws.drag.is_some() && click && !right {
+            return Action::None;
+        }
         let action = if ws.sidebar.contains(point) {
             if click {
                 ws.focus = Pane::Sidebar;
+            }
+            if click && mouse.column + 1 == ws.sidebar.right() {
+                return Action::None;
             }
             let action = self.sidebar.handle_mouse(mouse, ws.sidebar);
             if right && matches!(action, Action::None) {
@@ -460,8 +484,12 @@ impl AppComponent {
     pub(super) fn draw_panels(&mut self, f: &mut Frame, rect: Rect) {
         let ui = &self.config.ui;
         let theme = &self.config.theme;
-        let status =
-            rect.height >= 6 && (ui.show_status_bar || self.toast.is_some() || self.state.loading || self.is_syncing());
+        let status = rect.height >= 6
+            && (!self.task_list.pending.is_empty()
+                || ui.show_status_bar
+                || self.toast.is_some()
+                || self.state.loading
+                || self.is_syncing());
         let [body, bar, foot] = Layout::vertical([
             Constraint::Min(1),
             Constraint::Length(status.into()),
@@ -543,7 +571,17 @@ impl AppComponent {
             self.task_list.render(f, tasks);
         }
         if !preview.is_empty() {
-            let text = self.preview_body();
+            let mut text = self.preview_body();
+            if self.selected_task_id().is_some() {
+                let keys = &self.config.keybindings;
+                text.push_str(&format!(
+                    "\n\n{} Done · {} Edit · {} Menu",
+                    keys.key('x'),
+                    keys.key('e'),
+                    keys.key('m')
+                ));
+            }
+
             let id = self.selected_task_id();
             if self.workspace.selected != id {
                 self.workspace.selected = id;

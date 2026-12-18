@@ -6,7 +6,7 @@ use super::AppComponent;
 use crate::constants::*;
 use crate::sync::SyncStatus;
 use crate::ui::components::toast::Toast;
-use crate::ui::core::actions::Action;
+use crate::ui::core::actions::{Action, DialogType};
 use crate::ui::core::operations::Operation;
 use crate::ui::core::{LoadKind, SidebarSelection};
 use log::info;
@@ -356,7 +356,10 @@ impl AppComponent {
                 }
 
                 self.sync_component_data();
-
+                if matches!(self.dialog.dialog_type, Some(DialogType::TaskSearch)) {
+                    self.task_manager
+                        .spawn_task_search(self.sync_service.clone(), self.dialog.input_buffer.clone());
+                }
                 if let Some(task_uuid) = anchor {
                     self.task_list.select_task(task_uuid);
                     if matches!(kind, LoadKind::Created(_))

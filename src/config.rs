@@ -112,7 +112,7 @@ impl Default for UiConfig {
             stack_percent: 37,
             sidebar_percent: 0,
             inspector_percent: 0,
-            layout: "auto".into(),
+            layout: "master-stack".into(),
             preview_width: 38,
             show_preview: true,
             show_tasks: true,
@@ -323,7 +323,12 @@ impl Config {
                 .with_context(|| format!("Failed to create config directory: {}", parent.display()))?;
         }
 
-        std::fs::write(&path, full_content)
+        use std::io::Write as _;
+        std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)?
+            .write_all(full_content.as_bytes())
             .with_context(|| format!("Failed to write config file: {}", path.as_ref().display()))?;
 
         println!("{}: {}", CONFIG_GENERATED, path.as_ref().display());

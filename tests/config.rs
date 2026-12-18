@@ -176,8 +176,8 @@ fn test_generate_default_config_includes_theme_section() {
     let toml_str = toml::to_string_pretty(&config).unwrap();
 
     assert!(toml_str.contains("[theme]"));
-    assert!(toml_str.contains("accent = \"Yellow\""));
-    assert!(toml_str.contains("danger = \"Red\""));
+    assert!(toml_str.to_ascii_lowercase().contains("accent = \"#79bfff\""));
+    assert!(toml_str.to_ascii_lowercase().contains("danger = \"#ef858b\""));
 }
 
 #[test]

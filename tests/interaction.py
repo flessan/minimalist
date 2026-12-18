@@ -28,7 +28,8 @@ def mouse(x, y, button=0):
 def exercise(root):
     config = root / 'minimalist/config.toml'
     config.parent.mkdir()
-    config.write_text('[ui]\nicon_mode="plain"\nsidebar_width=25\npreview_width=35\n[keybindings]\ncreate_task="n"\n')
+    config.write_text('[ui]\nlayout="auto"\nicon_mode="plain"\nsidebar_width=25\npreview_width=35\n[keybindings]\ncreate_task="n"\n')
+    original = config.read_bytes()
     master, slave = pty.openpty()
     width, height = 132, 28
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', height, width, 0, 0))
@@ -116,6 +117,22 @@ def exercise(root):
         send(b'/First', '1 task found')
         send(click('First', start=20), 'First', preview)
         send(b'\t', 'Menu', lambda rows: rows[-1])
+        # Start from the master, then verify focus, split geometry and explicit persistence.
+        send(mouse(50, 0), '┏', lambda rows: rows[0][25:26])
+        send(b'\t', '┏', lambda rows: rows[0][97:98])
+        send(b'\x1b[Z', '┏', lambda rows: rows[0][25:26])
+        send(mouse(24, 6) + mouse(30, 6, 32), 'Tasks', lambda rows: rows[0][31:40])
+        send(b'z', 'columns', status)
+        send(b'z', 'master-stack', status)
+        send(None, 'Details', lambda rows: rows[17])
+        send(mouse(60, 17) + mouse(60, 14, 32), 'Details', lambda rows: rows[14])
+        send(b'S', 'Saved workspace.toml', status)
+        assert config.read_bytes() == original
+        saved = (config.parent / 'workspace.toml').read_text()
+        assert 'sidebar_width = 31' in saved and 'stack_percent = 47' in saved
+        send(b'z', 'single', status)
+        send(b'\t', 'Details', lambda rows: rows[0][:12])
+        send(b'\t', 'Minimalist', lambda rows: rows[0][:15])
         os.write(master, b'q')
         assert proc.wait(timeout=6) == 0
     except Exception as error:

@@ -441,11 +441,23 @@ mod tests {
         }
 
         async fn fetch_projects(&self) -> Result<Vec<BackendProject>, BackendError> {
-            Ok(Vec::new())
+            Ok(vec![BackendProject {
+                remote_id: "p1".into(),
+                name: "Project".into(),
+                is_inbox: false,
+                is_favorite: false,
+                order_index: 0,
+                color: None,
+                parent_remote_id: None,
+            }])
         }
 
         async fn fetch_tasks(&self) -> Result<Vec<BackendTask>, BackendError> {
-            Ok(Vec::new())
+            Ok(if *self.remote.lock().await == "active" {
+                vec![self.reported.clone()]
+            } else {
+                vec![]
+            })
         }
 
         async fn fetch_labels(&self) -> Result<Vec<BackendLabel>, BackendError> {
@@ -453,7 +465,11 @@ mod tests {
         }
 
         async fn fetch_sections(&self) -> Result<Vec<BackendSection>, BackendError> {
-            Err(BackendError::Network("section outage".into()))
+            if self.remote.lock().await.is_empty() {
+                Err(BackendError::Network("section outage".into()))
+            } else {
+                Ok(vec![])
+            }
         }
 
         async fn create_project(&self, _args: CreateProjectArgs) -> Result<BackendProject, BackendError> {
@@ -774,6 +790,11 @@ mod tests {
             assert!(service.get_tasks_for_upcoming().await.unwrap().is_empty());
             assert!(service.get_tasks_for_project(&project).await.unwrap().is_empty());
             assert!(service.search_tasks("Task").await.unwrap().is_empty());
+            assert!(matches!(
+                service.sync().await.unwrap(),
+                crate::sync::SyncStatus::Success
+            ));
+            assert!(service.get_tasks_for_today().await.unwrap().is_empty());
             service.restore_task(&id).await.unwrap();
             assert_eq!(*remote.lock().await, "active");
             assert_eq!(service.get_tasks_for_today().await.unwrap()[0].uuid, id);
@@ -795,6 +816,79 @@ mod tests {
             .contains("Saved in Todoist"));
         assert_eq!(*remote.lock().await, "completed");
         assert_eq!(service.get_tasks_for_today().await.unwrap().len(), 1);
+        teardown(path, db).await;
+    }
+
+    #[tokio::test]
+    async fn status_changes_cross_the_event_loop_and_a_real_render() {
+        use crate::ui::{
+            app_component::AppComponent,
+            core::{actions::Action, Component, EventType, SidebarSelection},
+        };
+        use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+        use ratatui::{backend::TestBackend, Terminal};
+        async fn render_after_load(app: &mut AppComponent) -> String {
+            tokio::time::timeout(std::time::Duration::from_secs(5), async {
+                loop {
+                    for action in app.process_background_actions() {
+                        let loaded = matches!(action, Action::DataLoaded { .. });
+                        let processed = app.update(action);
+                        app.handle_app_action(processed).await;
+                        if loaded {
+                            let mut term = Terminal::new(TestBackend::new(132, 28)).unwrap();
+                            term.draw(|f| app.render(f, f.area())).unwrap();
+                            return term.backend().buffer().content().iter().map(|cell| cell.symbol()).collect();
+                        }
+                    }
+                    tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+                }
+            })
+            .await
+            .unwrap()
+        }
+        let today = datetime::format_today();
+        let (path, db, original, id) =
+            test_service("render-status", Some(&today), None, reported_task(None, None)).await;
+        let remote = Arc::new(Mutex::new(String::from("active")));
+        let mut reported = reported_task(Some(&today), None);
+        reported.content = "UniqueRemoteRow".into();
+        let service = SyncService::new_for_test_with_backend(
+            db.clone(),
+            original.backend_uuid,
+            Box::new(FakeBackend {
+                reported,
+                remote: remote.clone(),
+            }),
+        )
+        .await;
+        let mut app = AppComponent::new(service.clone(), Default::default(), vec![]);
+        assert!(matches!(
+            service.sync().await.unwrap(),
+            crate::sync::SyncStatus::Success
+        ));
+        app.handle_app_action(Action::NavigateToSidebar(SidebarSelection::Today)).await;
+        assert!(render_after_load(&mut app).await.contains("UniqueRemoteRow"));
+        for (key, state) in [(' ', "completed"), ('u', "active"), ('x', "completed")] {
+            app.handle_event(EventType::Key(KeyEvent::new(KeyCode::Char(key), KeyModifiers::NONE)))
+                .await
+                .unwrap();
+            let screen = render_after_load(&mut app).await;
+            assert_eq!(screen.contains("UniqueRemoteRow"), state == "active");
+            assert_eq!(*remote.lock().await, state);
+            assert_eq!(
+                service.get_task_by_id(&id).await.unwrap().unwrap().is_completed,
+                state == "completed"
+            );
+        }
+        *remote.lock().await = "active".into();
+        app.handle_app_action(Action::SyncCompleted(service.sync().await.unwrap()))
+            .await;
+        assert!(render_after_load(&mut app).await.contains("UniqueRemoteRow"));
+        app.handle_app_action(Action::DeleteTask(id)).await;
+        assert!(!render_after_load(&mut app).await.contains("UniqueRemoteRow"));
+        assert_eq!(*remote.lock().await, "deleted");
+        assert!(service.get_task_by_id(&id).await.unwrap().unwrap().is_deleted);
+        drop(app);
         teardown(path, db).await;
     }
 

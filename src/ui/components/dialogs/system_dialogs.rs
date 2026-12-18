@@ -190,7 +190,7 @@ j/k, ↓/↑    Move within focused panel
 J/K, ⇧↓/⇧↑  Navigate sidebar entries (down/up)
 H/L         Collapse/expand the folder under the sidebar cursor
 Mouse       Click to select, wheel to move selection (if enabled)
-Enter       Focus tasks, toggle task, or confirm dialog
+Enter       Focus tasks, expand details, or confirm dialog
 Tab         Next project / parent in creation or task edit
 Shift+Tab   Previous project / parent
 Esc         Close the dialog on screen, or quit if none is open
@@ -203,11 +203,12 @@ D           Delete selected item (project or label)
 
 TASK MANAGEMENT
 --------------
-Space       Toggle the task: complete a pending one, restore a completed
-            or deleted one
+Space       Complete selected task (or click its checkbox)
+x           Complete selected task
+u           Undo last completion
 a           Create new task
 e           Edit selected task
-d           Delete task (with confirmation), or restore a deleted one
+d           Delete task (with confirmation)
 p           Cycle task priority
 t           Set task due date to today
 T           Set task due date to tomorrow
@@ -238,20 +239,18 @@ End         Jump to bottom of help
 
 TASK STATUS INDICATORS
 ----------------------
-☐          Pending task
-☒          Completed task
-✗          Deleted task
+○          Active task
+✓          Saving completion
 
-LAYOUT DETAILS
---------------
-Left pane:  Views, projects and labels, with selection
-Tasks:      Current view, with optional Details on the right
-Help:       Modal overlay with scrollable content
-Sync:       Progress and notices on the status row
-
-NOTES
------
-Tasks are ordered: pending, then completed, then deleted
+WORKSPACE
+---------
+z           Cycle layouts
+i           Toggle inspector
++           Grow focused split
+-           Shrink focused split
+0           Reset layout
+S           Save workspace (separate from config.toml)
+Drag the right edge of navigation or the inner edge of Details.
 
 Press 'Esc', '?' or 'h' to close this help panel
 ";

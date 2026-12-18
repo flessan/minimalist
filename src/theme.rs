@@ -101,7 +101,7 @@ impl Theme {
             info_dialog: Color::Blue,
             project_accent: Color::Magenta,
             project_tag: Color::Cyan,
-            due_date: Color::Rgb(255, 165, 0),
+            due_date: Color::Yellow,
             label: Color::Green,
             text: Color::White,
             text_muted: Color::DarkGray,
