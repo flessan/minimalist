@@ -178,6 +178,7 @@ def exercise(root):
         send(b'GA', 'Statistics unavailable')
         send(b'\x1b', 'Tasks')
         send(b'OW', 'Invite by email')
+        send(click('Pin in menu'), 'Pinned in account menu')
         send(click('Invite by email'), 'Invite 42')
         send(b'invalid\r', 'Invalid email')
         send(b'\x15person@example.org\r', 'Invite person@example.org to Demo team?')
@@ -225,6 +226,8 @@ def exercise(root):
         send(None, 'urgent')
         send(b'OK', 'Settings / Appearance')
         assert '#11bbdd' in ''.join(rows_now()).lower()
+        send(click('Back up preferences'), 'Backup:')
+        assert len(list(config.parent.glob('preferences-*.json'))) == 1
         send(click('Reset all'), 'Reset all local preferences')
         send(b'\r', 'Saved · preferences.json')
         assert json.loads(prefs.read_text())['preferences']['shortcuts']['Settings'] == 'O S'

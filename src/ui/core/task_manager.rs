@@ -149,6 +149,11 @@ impl TaskManager {
         before - self.tasks.len()
     }
 
+    pub(crate) fn is_writing(&self) -> bool {
+        self.tasks
+            .values()
+            .any(|task| task.kind == TaskKind::Operation && !task.handle.is_finished())
+    }
     /// Check if any sync tasks are currently running
     pub fn is_syncing(&self) -> bool {
         self.tasks.values().any(|task| task.kind == TaskKind::Sync)

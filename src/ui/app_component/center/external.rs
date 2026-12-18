@@ -112,7 +112,10 @@ impl AppComponent {
             t.description.as_deref().unwrap_or_default()
         )
     }
-    pub(super) fn ask(&mut self) {
+    pub(in crate::ui::app_component) fn ask(&mut self) {
+        if self.center.layer.page.is_empty() {
+            self.center.show("Integrations");
+        }
         if let Some(t) = self.task_list.get_selected_task() {
             let text = prompt(&self.task_text(t));
             self.center

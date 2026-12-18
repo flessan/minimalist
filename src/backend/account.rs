@@ -192,6 +192,15 @@ mod tests {
         assert!(
             matches!(mock(Request::Stats,"GET /api/v1/tasks/completed/stats ",200,json!({"completed_count":9,"goals":{"daily_goal":5}})).await,Ok(Response::Stats(s)) if s.completed_count==Some(9)&&s.goals.daily_goal==Some(5))
         );
+        let date = crate::utils::datetime::format_today();
+        let data = json!({"days_items":[{"date":date,"total_completed":2,"items":[{"id":"P1","completed":2}]}],"week_items":[{"from":date,"to":date,"total_completed":7}]});
+        let Ok(Response::Stats(stats)) = mock(Request::Stats, "GET /api/v1/tasks/completed/stats ", 200, data).await
+        else {
+            panic!("expected statistics")
+        };
+        assert_eq!(stats.today().unwrap().items[0].completed, 2);
+        assert_eq!(stats.week(), Some(7));
+        assert_eq!(stats.completed_count, None);
         let team = json!({"name":"Design","id":4,"role":"ADMIN"});
         assert!(
             matches!(mock(Request::Teams,"GET /api/v1/workspaces ",200,json!([team])).await,Ok(Response::Teams(t)) if t[0].key()=="4")

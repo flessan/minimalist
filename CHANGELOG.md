@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Added the account menu, application key sequences, live settings and isolated JSON preferences.
+- Added v1 profile, statistics and team actions, local exports and confirmation-based external helpers.
+- Added tiling layouts, focus navigation, resizable splits, active task filtering and completion undo.
+
 - Minimalist fork: new binary and XDG paths, cache migration, token-free offline mode, Arch package and Hyprland launcher.
 - Fixed label badges, filtered subtrees, ordering, section snapshots, dialog project selection and terminal cleanup.
 

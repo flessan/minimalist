@@ -27,6 +27,7 @@ const TTL: Duration = Duration::from_secs(300);
 struct Account {
     profile: Option<Profile>,
     teams: Vec<Team>,
+    pinned_team: Option<String>,
     stats: Stats,
     fetched: Option<Instant>,
     pending: usize,
@@ -65,6 +66,7 @@ impl Row {
 #[derive(Default)]
 struct Layer {
     page: String,
+    width: usize,
     index: usize,
     category: usize,
     nav: bool,
@@ -285,6 +287,9 @@ impl AppComponent {
                 c.show("");
                 return self.handle_global_key(KeyEvent::new(K::Char('G'), Mods::NONE));
             }
+            "Disconnect" if self.active_sync_task.is_some() || self.task_manager.is_writing() || c.account.writing => {
+                c.note = "Wait for the active sync or write to finish".into()
+            }
             "Disconnect" => c.confirm(
                 "Disconnect this session? Cache and credentials are retained.",
                 Job::Disconnect,
@@ -297,6 +302,12 @@ impl AppComponent {
             "Retry" => {
                 c.account.fetched = None;
                 c.refresh(&self.sync_service);
+            }
+            "Backup" => {
+                c.note = match self.config.backup_preferences() {
+                    Ok(path) => format!("Backup: {}", path.display()),
+                    Err(e) => e.to_string(),
+                };
             }
             "Repository" => c.open(REPO.into()),
             "Documentation" => c.open(DOCS.into()),
@@ -314,6 +325,10 @@ impl AppComponent {
                 let next = self.config.preferences.links.len();
                 c.show("Link");
                 c.layer.link = Some((next, Link::new("", "https://")));
+            }
+            _ if id.starts_with("Pin ") => {
+                c.account.pinned_team = Some(id[4..].into());
+                c.note = "Pinned in account menu for this session · task filters unchanged".into();
             }
             _ if id.starts_with("Invite ") => c.edit(id, String::new()),
             _ if id.starts_with("Category ") => {
@@ -349,7 +364,12 @@ impl AppComponent {
                 c.clear_prefix();
                 return Some(Action::None);
             }
-            let cmd = c.sequence(key, &self.config)?;
+            let Some(cmd) = c.sequence(key, &self.config) else {
+                if key.modifiers.contains(Mods::CONTROL) && matches!(key.code,K::Char(ch) if ch!='c') {
+                    return Some(Action::None);
+                }
+                return None;
+            };
             return Some(self.dispatch(&cmd, 1));
         }
         if key.code == K::Esc {
@@ -399,8 +419,19 @@ impl AppComponent {
         let l = &mut self.center.layer;
         l.index = l.index.min(n - 1);
         match key.code {
-            K::Up | K::Char('k') => l.index = (l.index + n - 1) % n,
-            K::Down | K::Char('j') => l.index = (l.index + 1) % n,
+            K::Up | K::Char('k') | K::Down | K::Char('j') => {
+                let step = if matches!(key.code, K::Up | K::Char('k')) {
+                    n - 1
+                } else {
+                    1
+                };
+                for _ in 0..n {
+                    l.index = (l.index + step) % n;
+                    if l.page != "Menu" || !rows[l.index].id.is_empty() {
+                        break;
+                    }
+                }
+            }
             K::PageDown => l.index = (l.index + 10).min(n - 1),
             K::PageUp => l.index = l.index.saturating_sub(10),
             K::Home => l.index = 0,

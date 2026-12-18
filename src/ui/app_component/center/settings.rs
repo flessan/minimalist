@@ -122,6 +122,7 @@ impl AppComponent {
         let mut rows: Vec<_> = fields.iter().map(|p| setting(p, &raw)).collect();
         match ci {
             0 => {
+                rows.push(Row::new("Back up preferences", "Backup"));
                 rows.push(Row::new("Reset all preferences…", "Reset"));
             }
             1 => {
@@ -139,7 +140,7 @@ impl AppComponent {
                 }
             }
             5 => {
-                rows.push(Row::new(self.sync_label(), "Sync"));
+                rows.push(Row::new(self.sync_label(), ""));
                 rows.push(Row::new("Sync now", "Sync"));
             }
             _ => {}

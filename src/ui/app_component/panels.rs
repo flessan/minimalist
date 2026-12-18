@@ -74,6 +74,7 @@ impl Workspace {
                 ('x', "Complete"),
                 ('p', "Priority"),
                 ('d', "Delete"),
+                ('?', "Ask ChatGPT"),
             ]
         }
     }
@@ -208,6 +209,10 @@ impl AppComponent {
             return Action::None;
         };
         self.workspace.menu = None;
+        if code == '?' {
+            self.ask();
+            return Action::None;
+        }
         self.command(Key::Char(code))
     }
     pub(super) fn key(&mut self, mut key: KeyEvent) -> Action {

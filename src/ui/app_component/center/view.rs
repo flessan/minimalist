@@ -87,6 +87,11 @@ impl AppComponent {
                 team.role.as_deref().unwrap_or("Role unavailable")
             )));
         }
+        rows.push(info(format!(
+            "Week · {}    Total · {}",
+            metric(a.stats.week()),
+            metric(a.stats.completed_count)
+        )));
         rows.extend([action("Workspaces"), action("Reporting"), action("Retry"), action("Disconnect")]);
         rows
     }
@@ -109,7 +114,12 @@ impl AppComponent {
     fn menu_rows(&self) -> Vec<Row> {
         let mut rows = vec![];
         let a = &self.center.account;
-        let name = a.teams.first().map_or("Workspace unavailable", |t| t.name.as_str());
+        let team = a
+            .teams
+            .iter()
+            .find(|t| a.pinned_team.as_deref() == Some(t.key().as_str()))
+            .or_else(|| a.teams.first());
+        let name = team.map_or("Workspace unavailable", |t| t.name.as_str());
         rows.push(Row::new(
             format!("{} · {}", self.identity(), self.connection()),
             "Profile",
@@ -202,11 +212,14 @@ impl AppComponent {
                     rows.push(info("No teams returned"));
                 }
                 for t in &c.account.teams {
-                    rows.push(info(format!(
-                        "{} · {}",
-                        t.name,
-                        t.role.as_deref().unwrap_or("Role unavailable")
-                    )));
+                    rows.push(Row::new(
+                        format!(
+                            "{} · {} · Pin in menu",
+                            t.name,
+                            t.role.as_deref().unwrap_or("Role unavailable")
+                        ),
+                        format!("Pin {}", t.key()),
+                    ));
                     if t.role.as_deref() == Some("GUEST") {
                         rows.push(info("Guest · invitations unavailable"));
                     } else {
@@ -231,7 +244,21 @@ impl AppComponent {
             ],
             "Integrations" => self.link_rows(),
             "Link" => self.link_form(),
-            "Changelog" => CHANGELOG.lines().map(info).collect(),
+            "Changelog" => {
+                let width = c.layer.width.max(1);
+                let mut result = Vec::new();
+                for line in CHANGELOG.lines() {
+                    let mut part = String::new();
+                    for (index, ch) in line.chars().enumerate() {
+                        if index > 0 && index % width == 0 {
+                            result.push(info(std::mem::take(&mut part)));
+                        }
+                        part.push(ch);
+                    }
+                    result.push(info(part));
+                }
+                result
+            }
             _ => vec![],
         }
     }
@@ -268,6 +295,7 @@ impl AppComponent {
         if self.center.layer.page.is_empty() {
             return;
         }
+        self.center.layer.width = usize::from(area.width.saturating_sub(7));
         let rows = self.center_rows();
         let c = &mut self.center;
         let l = &mut c.layer;

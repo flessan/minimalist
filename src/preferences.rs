@@ -145,6 +145,11 @@ impl Config {
         self.keybindings.check()?;
         Ok(())
     }
+    pub(crate) fn backup_preferences(&self) -> Result<std::path::PathBuf> {
+        let path = Self::get_xdg_config_dir()?.join(format!("preferences-{}.json", uuid::Uuid::new_v4()));
+        self.store(&path)?;
+        Ok(path)
+    }
     pub(crate) fn persist(&self) -> Result<()> {
         self.store(&Self::get_xdg_config_dir()?.join("preferences.json"))
     }
