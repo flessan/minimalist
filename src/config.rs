@@ -497,3 +497,18 @@ impl UiConfig {
         Ok(())
     }
 }
+impl UiConfig {
+    pub(crate) fn copy_layout(&mut self, other: &Self) {
+        self.sidebar_width = other.sidebar_width;
+        self.preview_width = other.preview_width;
+        self.layout.clone_from(&other.layout);
+        self.sidebar_visible = other.sidebar_visible;
+        self.show_preview = other.show_preview;
+        self.show_tasks = other.show_tasks;
+        self.stack_percent = other.stack_percent;
+        self.sidebar_percent = other.sidebar_percent;
+        self.inspector_percent = other.inspector_percent;
+        self.show_footer = other.show_footer;
+        self.show_status_bar = other.show_status_bar;
+    }
+}

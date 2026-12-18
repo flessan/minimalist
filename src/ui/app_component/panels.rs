@@ -28,7 +28,7 @@ pub(super) struct Workspace {
     tasks: Rect,
     preview: Rect,
     footer: Vec<(Rect, char)>,
-    menu: Option<usize>,
+    pub(super) menu: Option<usize>,
     menu_rows: Vec<Rect>,
     detail: bool,
     offset: u16,
@@ -143,8 +143,24 @@ impl AppComponent {
             }
             Key::Char('S') => {
                 self.config.ui.sidebar_visible = self.sidebar_visible;
-                self.toast = Some(match self.config.ui.save_workspace() {
-                    Ok(()) => Toast::success("Saved workspace.toml", &self.config.theme),
+                let managed = Config::get_xdg_config_dir().is_ok_and(|dir| dir.join("preferences.json").exists());
+                let save = if managed {
+                    self.config.persist()
+                } else {
+                    self.config.ui.save_workspace()
+                };
+                if save.is_ok() {
+                    self.center.saved = self.config.ui.clone();
+                }
+                self.toast = Some(match save {
+                    Ok(()) => Toast::success(
+                        if managed {
+                            "Saved preferences.json"
+                        } else {
+                            "Saved workspace.toml"
+                        },
+                        &self.config.theme,
+                    ),
                     Err(e) => Toast::error(&e.to_string(), &self.config.theme),
                 });
                 Action::None
@@ -171,7 +187,7 @@ impl AppComponent {
             Key::Esc if self.workspace.detail => self.command(Key::Char('v')),
             Key::Char('a') => Action::ShowDialog(DialogType::TaskCreation {
                 default_project_uuid: match self.state.sidebar_selection {
-                    SidebarSelection::Project(id) => Some(id),
+                    SidebarSelection::Project(id) if self.config.preferences.contextual_project => Some(id),
                     _ => None,
                 },
             }),
@@ -197,6 +213,9 @@ impl AppComponent {
     pub(super) fn key(&mut self, mut key: KeyEvent) -> Action {
         if key.kind == crossterm::event::KeyEventKind::Release {
             return Action::None;
+        }
+        if let Some(action) = self.center_key(key) {
+            return action;
         }
         if self.dialog.is_visible() {
             let trace = self.sync_service.is_debug_mode() && crate::ui::core::event_handler::selector_key(key);
@@ -300,6 +319,19 @@ impl AppComponent {
     }
     pub(super) fn mouse(&mut self, mut mouse: MouseEvent) -> Action {
         if !self.config.ui.mouse_enabled {
+            return Action::None;
+        }
+        if self.config.preferences.reverse_scroll {
+            mouse.kind = match mouse.kind {
+                Mouse::ScrollDown => Mouse::ScrollUp,
+                Mouse::ScrollUp => Mouse::ScrollDown,
+                other => other,
+            };
+        }
+        if let Some(action) = self.center_mouse(mouse) {
+            return action;
+        }
+        if !self.config.preferences.right_click && mouse.kind == Mouse::Down(MouseButton::Right) {
             return Action::None;
         }
         if self.dialog.is_visible() {

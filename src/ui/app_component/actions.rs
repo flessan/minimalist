@@ -50,6 +50,7 @@ impl AppComponent {
 
                 match status {
                     SyncStatus::Success => {
+                        self.center.success = Some(chrono::Local::now().format("%Y-%m-%d %H:%M").to_string());
                         self.connection_failed = false;
                         self.update_data_from_sync(SyncStatus::Success);
                         self.sync_component_data();
@@ -57,6 +58,7 @@ impl AppComponent {
                         Action::None
                     }
                     SyncStatus::Error { message } => {
+                        self.center.failure = Some(format!("{} · {}", chrono::Local::now().format("%H:%M"), message));
                         self.connection_failed = true;
                         self.is_initial_sync = false;
                         self.toast = Some(Toast::error(&message, &self.config.theme));
@@ -66,6 +68,7 @@ impl AppComponent {
                 }
             }
             Action::SyncFailed(error) => {
+                self.center.failure = Some(format!("{} · {}", chrono::Local::now().format("%H:%M"), error));
                 self.connection_failed = true;
                 info!("Sync: Failed with error: {}", error);
                 self.active_sync_task = None;
@@ -379,7 +382,11 @@ impl AppComponent {
                 let _task_id = self.task_manager.spawn_task_search(sync_service, query);
                 Action::None
             }
-            Action::SearchResultsLoaded { query, results } => {
+            Action::SearchResultsLoaded { query, mut results } => {
+                if self.config.preferences.title_search {
+                    let needle = query.to_lowercase();
+                    results.retain(|t| t.content.to_lowercase().contains(&needle));
+                }
                 info!("Search: Loaded {} results for query '{}'", results.len(), query);
                 // Update dialog with search results
                 self.dialog.update_search_results(&query, results);

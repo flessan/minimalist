@@ -76,6 +76,7 @@ pub struct SyncService {
     snapshot_guard: Arc<Mutex<()>>,
     pub(crate) cache_guard: Arc<Mutex<()>>,
     debug_mode: bool,
+    disconnected: Arc<std::sync::atomic::AtomicBool>,
 }
 
 /// Represents the current status of a synchronization operation.
@@ -106,6 +107,7 @@ impl SyncService {
             snapshot_guard: Arc::new(Mutex::new(())),
             cache_guard: Default::default(),
             debug_mode: false,
+            disconnected: Default::default(),
         }
     }
 
@@ -156,6 +158,7 @@ impl SyncService {
             snapshot_guard: Arc::new(Mutex::new(())),
             cache_guard: Default::default(),
             debug_mode,
+            disconnected: Default::default(),
         })
     }
 
@@ -173,7 +176,7 @@ impl SyncService {
 
     async fn get_backend(&self) -> Result<Arc<Box<dyn crate::backend::Backend>>> {
         anyhow::ensure!(
-            !self.debug_mode,
+            !self.is_debug_mode(),
             "Offline (--debug): restart without --debug for remote operations"
         );
         self.backend_registry.get_backend(&self.backend_uuid).await
@@ -183,7 +186,10 @@ impl SyncService {
     ///
     /// This is used to enable debug-only features like local data refresh.
     pub fn is_debug_mode(&self) -> bool {
-        self.debug_mode
+        self.debug_mode || self.disconnected.load(std::sync::atomic::Ordering::Acquire)
+    }
+    pub(crate) fn disconnect(&self) {
+        self.disconnected.store(true, std::sync::atomic::Ordering::Release);
     }
 
     /// Performs a full synchronization with the remote backend.

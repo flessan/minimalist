@@ -39,6 +39,8 @@ use uuid::Uuid;
 /// provides appropriate headers and visual indicators.
 pub struct TaskListComponent {
     pub offline: bool,
+    pub(crate) checkboxes: bool,
+    pub(crate) confirm_delete: bool,
     pub(crate) pending: std::collections::HashMap<Uuid, bool>,
     pub keys: crate::config::Keybindings,
     children: std::collections::HashMap<Uuid, Vec<usize>>,
@@ -69,6 +71,8 @@ impl TaskListComponent {
     pub fn new() -> Self {
         Self {
             offline: false,
+            checkboxes: true,
+            confirm_delete: true,
             pending: Default::default(),
             keys: Default::default(),
             children: Default::default(),
@@ -481,7 +485,7 @@ impl TaskListComponent {
                     if let TaskListItemType::Task(row) = &self.items[self.selectable[index]] {
                         let start = area.x + 2 + 2 * row.depth as u16;
                         let width = if self.display_config.plain_icons { 3 } else { 1 };
-                        if (start..start + width).contains(&mouse.column) {
+                        if self.checkboxes && (start..start + width).contains(&mouse.column) {
                             return Action::CompleteTask(row.task.uuid);
                         }
                     }
@@ -586,6 +590,8 @@ impl Component for TaskListComponent {
                     // If task is already deleted, restore it; otherwise show delete confirmation
                     if task.is_deleted {
                         Action::RestoreTask(task.uuid)
+                    } else if !self.confirm_delete {
+                        Action::DeleteTask(task.uuid)
                     } else {
                         Action::ShowDialog(DialogType::DeleteConfirmation {
                             item_type: "task".to_string(),

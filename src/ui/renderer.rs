@@ -40,7 +40,7 @@ pub async fn run_app(
     // Setup terminal
     enable_raw_mode()?;
     let _guard = TerminalGuard {
-        mouse: config.ui.mouse_enabled,
+        mouse: true,
         output: io::stdout(),
     };
     let mut stdout = io::stdout();
@@ -70,9 +70,18 @@ async fn run_app_loop<B: Backend>(terminal: &mut Terminal<B>, app: &mut AppCompo
 where
     B::Error: std::error::Error + Send + Sync + 'static,
 {
+    let mut mouse = app.mouse_enabled();
     let mut needs_render = true;
 
     loop {
+        if app.mouse_enabled() != mouse {
+            mouse = app.mouse_enabled();
+            if mouse {
+                execute!(io::stdout(), EnableMouseCapture)?;
+            } else {
+                execute!(io::stdout(), DisableMouseCapture)?;
+            }
+        }
         // Render when needed
         if needs_render {
             terminal.draw(|f| app.render(f, f.area()))?;

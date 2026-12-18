@@ -1,4 +1,5 @@
 pub mod actions;
+mod center;
 pub(crate) mod keys;
 mod panels;
 pub(crate) mod state;
@@ -55,6 +56,7 @@ pub struct AppComponent {
     sidebar_visible: bool,
     undo: Option<Uuid>,
     workspace: panels::Workspace,
+    center: center::Center,
 }
 
 impl AppComponent {
@@ -88,6 +90,7 @@ impl AppComponent {
             task_manager,
             background_action_rx,
             sidebar_visible: config.ui.sidebar_visible,
+            center: center::Center::new(&config),
             undo: None,
             config,
             should_quit: false,
@@ -116,7 +119,8 @@ impl AppComponent {
 
     /// Trigger initial sync on startup (unless in debug mode)
     pub fn trigger_initial_sync(&mut self) {
-        if self.sync_service.is_debug_mode() {
+        if self.sync_service.is_debug_mode() || !self.config.preferences.startup_sync {
+            self.last_sync_attempt = Some(Instant::now());
             info!("AppComponent: Skipping initial sync (debug mode)");
             // In debug mode, just load existing data from database
             self.is_initial_sync = true;
@@ -176,6 +180,8 @@ impl AppComponent {
 
         // Update task list
         self.config.display.plain_icons = self.config.ui.icon_mode == "plain";
+        self.task_list.confirm_delete = self.config.preferences.confirm_delete;
+        self.task_list.checkboxes = self.config.preferences.checkboxes;
         self.task_list.offline = self.sync_service.is_debug_mode();
         self.task_list.update_display_config(self.config.display.clone());
         self.task_list.update_theme(self.config.theme.clone());
@@ -204,7 +210,8 @@ impl AppComponent {
     /// on every tick. It stays `None` in debug mode, where no sync ever runs.
     fn auto_sync_due(&self) -> bool {
         let interval = Duration::from_secs(self.config.sync.auto_sync_interval_minutes * 60);
-        !interval.is_zero()
+        self.config.preferences.automatic
+            && !interval.is_zero()
             && self.active_sync_task.is_none()
             && self.last_sync_attempt.is_some_and(|at| at.elapsed() >= interval)
     }
@@ -387,6 +394,7 @@ impl Component for AppComponent {
         );
 
         self.draw_panels(f, rect);
+        self.draw_center(f, rect);
         // Render dialog on top if visible (includes help dialog)
         if self.dialog.is_visible() {
             self.dialog.render(f, rect);
@@ -407,6 +415,9 @@ impl AppComponent {
         if stale {
             self.toast = None;
         }
-        stale
+        self.poll_center() || stale
+    }
+    pub(crate) fn mouse_enabled(&self) -> bool {
+        self.config.ui.mouse_enabled
     }
 }
