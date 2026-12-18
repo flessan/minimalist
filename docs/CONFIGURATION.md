@@ -37,6 +37,7 @@ time_format = "%H:%M"             # Time format for datetime fields
 show_descriptions = true          # Show task descriptions in list view
 show_durations = true             # Show task durations
 show_labels = true                # Show task labels
+show_project_colors = false       # Tint project icons using Todoist colors
 
 [logging]
 enabled = false                   # Enable logging to file

@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Minimalist fork: new binary and XDG paths, cache migration, token-free offline mode, Arch package and Hyprland launcher.
+- Fixed label badges, filtered subtrees, ordering, section snapshots, dialog project selection and terminal cleanup.
+
+Earlier entries describe the upstream release history, not distribution channels for this fork.
+
 ## [0.6.1] - 2026-11-23
 
 ### Fixed

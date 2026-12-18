@@ -71,6 +71,11 @@ impl AppComponent {
                 self.toast = Some(Toast::error(&error, &self.config.theme));
                 Action::None
             }
+            Action::LoadFailed(message) => {
+                self.state.loading = false;
+                self.toast = Some(Toast::error(&message, &self.config.theme));
+                Action::None
+            }
             Action::ShowDialog(ref dialog_type) => {
                 info!("Dialog: Showing dialog {:?}", dialog_type);
                 // Dialog component will handle the actual dialog setup
@@ -243,6 +248,7 @@ impl AppComponent {
                 if selection != self.state.sidebar_selection {
                     return Action::None;
                 }
+                self.state.loading = false;
                 // Read before the rebuild: the task list still holds the pre-reload items.
                 let anchor = match kind {
                     LoadKind::Background => self.task_list.get_selected_task().map(|task| task.uuid),
@@ -250,8 +256,9 @@ impl AppComponent {
                 };
 
                 let mut badges = std::collections::HashMap::<_, Vec<_>>::new();
+                let by_id: std::collections::HashMap<_, _> = labels.iter().map(|label| (label.uuid, label)).collect();
                 for link in links {
-                    if let Some(label) = labels.iter().find(|l| l.uuid == link.label_uuid) {
+                    if let Some(&label) = by_id.get(&link.label_uuid) {
                         badges.entry(link.task_uuid).or_default().push(label.clone());
                     }
                 }

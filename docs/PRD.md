@@ -1,5 +1,7 @@
 # Minimalist - Product Requirements Document (PRD)
 
+> Planning document, not a feature list. See the [README](../README.md) for shipped behavior.
+
 ## 1. Executive Summary
 
 ### 1.1 Product Overview

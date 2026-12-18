@@ -471,11 +471,13 @@ impl DialogComponent {
                 .title("Query")
                 .style(Style::default().fg(self.theme.border_dim)),
         );
-        f.render_widget(input_paragraph, layout[0]);
-
-        // Set cursor position in input field
-        f.set_cursor_position((layout[0].x + 1 + self.cursor_position as u16, layout[0].y + 1));
-
+        crate::ui::components::dialogs::common::draw_input(
+            f,
+            layout[0],
+            input_paragraph,
+            &self.input_buffer,
+            self.cursor_position,
+        );
         // Render search results
         let results_text = if self.search_results.is_empty() {
             if self.input_buffer.is_empty() {

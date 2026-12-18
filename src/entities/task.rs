@@ -97,6 +97,7 @@ impl Entity {
             .order_by_asc(Column::IsDeleted)
             .order_by_asc(Column::IsCompleted)
             .order_by_asc(Column::DueDate)
+            .order_by_asc(Column::OrderIndex)
     }
 
     /// Scope for tasks due today
@@ -118,5 +119,6 @@ impl Entity {
             .order_by_asc(Column::IsDeleted)
             .order_by_asc(Column::IsCompleted)
             .order_by_asc(Column::DueDate)
+            .order_by_asc(Column::OrderIndex)
     }
 }

@@ -126,7 +126,7 @@ async fn test_database_file_is_owner_only() {
     assert_eq!(
         mode & 0o777,
         0o600,
-        "the cache holds the API token, it must not be readable by others"
+        "the cache holds private tasks and must not be readable by others"
     );
 
     let _ = std::fs::remove_file(db_path);
@@ -210,4 +210,26 @@ async fn test_upsert_updates_the_cached_row() {
     // Best-effort: sqlx closes the sqlite handle on a worker thread that can outlive
     // pool.close(), and Windows refuses to unlink a file that still has one open.
     let _ = std::fs::remove_file(db_path);
+}
+
+#[tokio::test]
+async fn registry_keeps_secrets_out_of_database() {
+    use minimalist::backend_registry::BackendRegistry;
+    let path = std::env::temp_dir().join(format!("{}.db", uuid::Uuid::new_v4()));
+    let db = std::sync::Arc::new(tokio::sync::Mutex::new(
+        minimalist::storage::LocalStorage::new_at(path.clone()).await.unwrap(),
+    ));
+    let registry = BackendRegistry::new(db.clone());
+    let id = registry
+        .add_backend("todoist".into(), "Test".into(), r#"{"api_token":"dummy"}"#.into())
+        .await
+        .unwrap();
+    assert_eq!(registry.list_backends().await.unwrap()[0].credentials, "{}");
+    registry
+        .update_backend(&id, None, Some(r#"{"api_token":"dummy2"}"#.into()))
+        .await
+        .unwrap();
+    assert_eq!(registry.list_backends().await.unwrap()[0].credentials, "{}");
+    db.lock().await.conn.clone().close().await.unwrap();
+    std::fs::remove_file(path).unwrap();
 }

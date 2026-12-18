@@ -32,7 +32,7 @@ This document lists all available keyboard shortcuts and TUI controls.
 
 - **`b`** Toggle sidebar visibility
 - **`/`** Open task search dialog (search across all tasks)
-- **`r`** Force sync with Todoist
+- **`r`** Force sync with Todoist (online only)
 - **`G`** Open the log dialog
 - **`?`** or **`h`** Toggle help panel
 - **`q`** Quit the application
@@ -44,7 +44,7 @@ This document lists all available keyboard shortcuts and TUI controls.
 
 - **`Enter`** Confirm. In the search dialog, close it.
 - **`Esc`** Cancel and close
-- **`Tab`** Cycle the project of a task in the task create and edit dialogs, or the parent project in the project creation dialog
+- **`Tab`** or **`Shift+Tab`** Cycle forward or backward through the project of a task in the task create and edit dialogs, or the parent project in the project creation dialog
 - **Type** In the search dialog, filter all tasks by content as you type
 - **`Left/Right`** Move the cursor in the input field
 - **`Backspace/Delete`** Edit the input field
@@ -63,7 +63,6 @@ This document lists all available keyboard shortcuts and TUI controls.
 - **Sidebar (Left)**: Today, Tomorrow and Upcoming views, then a hierarchical display of all Todoist projects and labels
   - Configurable width via `sidebar_width` in config
   - Hidden and shown with `b`, and `sidebar_visible` sets the state at startup
-  - Long project names are automatically truncated with ellipsis (…)
   - Parent-child relationships clearly shown
 - **Tasks List (Right)**: Shows tasks for the currently selected sidebar entry
   - Takes remaining width after the sidebar

@@ -40,3 +40,25 @@ fn selection_follows_its_project_across_a_reorder() {
         "expected the cursor to still be on Beta, got {previous:?}"
     );
 }
+
+#[test]
+fn project_color_is_opt_in() {
+    use ratatui::{backend::TestBackend, style::Color, Terminal};
+    let mut project = project_model("Design");
+    project.color = Some("berry_red".into());
+    let mut sidebar = SidebarComponent::new();
+    sidebar.update_data(vec![project], vec![]);
+    let mut term = Terminal::new(TestBackend::new(32, 10)).unwrap();
+    for enabled in [false, true] {
+        sidebar.show_project_colors = enabled;
+        term.draw(|f| sidebar.render(f, f.area())).unwrap();
+        assert_eq!(
+            term.backend()
+                .buffer()
+                .content()
+                .iter()
+                .any(|c| c.fg == Color::Rgb(184, 37, 95)),
+            enabled
+        );
+    }
+}

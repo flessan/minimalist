@@ -55,7 +55,9 @@ with tempfile.TemporaryDirectory() as tmp:
     old = root / 'data/terminalist/terminalist.db'
     old.parent.mkdir()
     db.rename(old)
+    # Emulate the previous schema revision without a color column.
     with sqlite3.connect(old) as conn:
+        conn.execute("ALTER TABLE projects DROP COLUMN color")
         conn.execute("INSERT INTO backends VALUES(zeroblob(16),'todoist','Test','legacy')")
         conn.execute("INSERT INTO projects(uuid,backend_uuid,remote_id,name,is_favorite,is_inbox_project,order_index) VALUES(randomblob(16),zeroblob(16),'p','Design',0,0,1)")
     conn.close()

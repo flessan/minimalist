@@ -199,10 +199,10 @@ MINIMALIST - Todoist Terminal Client
 
 NAVIGATION
 ----------
-j/k         Navigate tasks (down/up)
-J/K         Navigate sidebar entries (down/up)
+j/k, ↓/↑    Navigate tasks (down/up)
+J/K, ⇧↓/⇧↑  Navigate sidebar entries (down/up)
 H/L         Collapse/expand the folder under the sidebar cursor
-Mouse       Click sidebar items or tasks, scroll wheel to scroll
+Mouse       Click to select, wheel to move selection (if enabled)
 Enter       Toggle task or confirm dialog
 Tab         Next project / parent in creation or task edit
 Shift+Tab   Previous project / parent
@@ -244,7 +244,8 @@ q           Quit application
 
 HELP PANEL SCROLLING
 --------------------
-↑↓          Scroll help content up/down
+↑↓ or k/j   Scroll help content up/down
+PgUp/PgDn   Scroll a page
 Home        Jump to top of help
 End         Jump to bottom of help
 

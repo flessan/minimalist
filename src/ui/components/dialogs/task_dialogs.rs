@@ -29,7 +29,7 @@ pub fn render_task_dialog(
     let inner_area = main_block.inner(dialog_area);
     let chunks = Layout::default()
         .direction(Direction::Vertical)
-        .margin(1)
+        .margin(u16::from(area.height >= 12))
         .constraints([
             Constraint::Length(3), // Task content input field (borders + content)
             Constraint::Length(3), // Project selection field (borders + content)
@@ -42,12 +42,12 @@ pub fn render_task_dialog(
 
     // Project selection field
     let project_name = match selected_project_index {
-        None => "None (Inbox)".to_string(),
+        None => "Inbox".to_string(),
         Some(index) => {
             if index < task_projects.len() {
                 task_projects[index].name.clone()
             } else {
-                "None (Inbox)".to_string()
+                "Inbox".to_string()
             }
         }
     };
@@ -73,10 +73,7 @@ pub fn render_task_dialog(
 
     // Render all components
     f.render_widget(main_block, dialog_area);
-    f.render_widget(input_paragraph, chunks[0]);
+    common::draw_input(f, chunks[0], input_paragraph, input_buffer, cursor_position);
     f.render_widget(project_paragraph, chunks[1]);
     f.render_widget(instructions_paragraph, chunks[3]);
-
-    // Set terminal cursor position
-    f.set_cursor_position((chunks[0].x + 1 + cursor_position as u16, chunks[0].y + 1));
 }

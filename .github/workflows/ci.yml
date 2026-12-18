@@ -116,4 +116,6 @@ jobs:
           su builder -c 'makepkg --cleanbuild'
           pacman -U --noconfirm ./*.pkg.tar.zst
           /usr/bin/minimalist --version
+          test -x /usr/bin/minimalist-launch
           pacman -R --noconfirm minimalist
+          test ! -e /usr/bin/minimalist-launch

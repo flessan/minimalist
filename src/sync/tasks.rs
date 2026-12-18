@@ -539,7 +539,7 @@ mod tests {
     use std::sync::Arc;
     use tokio::sync::Mutex;
 
-    /// A backend that reports a canned task back from `update_task` and panics on everything else.
+    /// A backend that reports a canned task back from `update_task` and simulates a section outage during sync.
     struct FakeBackend {
         reported: BackendTask,
     }
@@ -551,19 +551,19 @@ mod tests {
         }
 
         async fn fetch_projects(&self) -> Result<Vec<BackendProject>, BackendError> {
-            unimplemented!()
+            Ok(Vec::new())
         }
 
         async fn fetch_tasks(&self) -> Result<Vec<BackendTask>, BackendError> {
-            unimplemented!()
+            Ok(Vec::new())
         }
 
         async fn fetch_labels(&self) -> Result<Vec<BackendLabel>, BackendError> {
-            unimplemented!()
+            Ok(Vec::new())
         }
 
         async fn fetch_sections(&self) -> Result<Vec<BackendSection>, BackendError> {
-            unimplemented!()
+            Err(BackendError::Network("section outage".into()))
         }
 
         async fn create_project(&self, _args: CreateProjectArgs) -> Result<BackendProject, BackendError> {
@@ -758,5 +758,15 @@ mod tests {
 
         assert_eq!(stored.due_date.as_deref(), Some("2026-11-21"));
         assert_eq!(stored.due_datetime.as_deref(), Some("2026-11-21T09:30:00"));
+    }
+
+    #[tokio::test]
+    async fn failed_section_fetch_does_not_apply_partial_snapshot() {
+        let (path, storage, service, id) = test_service("section-error", None, None, reported_task(None, None)).await;
+        assert!(
+            matches!(service.force_sync().await.unwrap(),crate::sync::SyncStatus::Error{message} if message.contains("section outage"))
+        );
+        assert!(service.get_task_by_id(&id).await.unwrap().is_some());
+        teardown(path, storage).await;
     }
 }

@@ -150,10 +150,8 @@ impl TaskManager {
                     let (tasks, links) = match (tasks, sync_service.task_links().await) {
                         (Ok(tasks), Ok(links)) => (tasks, links),
                         (Err(e), _) | (_, Err(e)) => {
-                            let _ =
-                                action_sender.send(Action::ShowDialog(crate::ui::core::actions::DialogType::Error(
-                                    format!("Failed to load tasks and labels: {e:#}"),
-                                )));
+                            let _ = action_sender
+                                .send(Action::LoadFailed(format!("Failed to load tasks and labels: {e:#}")));
                             return;
                         }
                     };
@@ -168,9 +166,7 @@ impl TaskManager {
                     });
                 }
                 (Err(e), _, _) | (_, Err(e), _) | (_, _, Err(e)) => {
-                    let _ = action_sender.send(Action::ShowDialog(crate::ui::core::actions::DialogType::Error(
-                        format!("Failed to load data: {e}"),
-                    )));
+                    let _ = action_sender.send(Action::LoadFailed(format!("Failed to load data: {e}")));
                 }
             }
         });

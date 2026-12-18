@@ -167,6 +167,7 @@ impl AppComponent {
         self.sidebar.update_theme(self.config.theme.clone());
 
         // Update task list
+        self.task_list.offline = self.sync_service.is_debug_mode();
         self.task_list.update_display_config(self.config.display.clone());
         self.task_list.update_theme(self.config.theme.clone());
         self.task_list.update_data(
@@ -271,6 +272,7 @@ impl AppComponent {
     /// Schedule a background task to reload the current view. `kind` travels with the load
     /// and decides what happens to the cursor when it lands.
     fn schedule_data_load(&mut self, kind: LoadKind) {
+        self.state.loading = true;
         let _task_id = self
             .task_manager
             .spawn_data_load(self.sync_service.clone(), self.state.sidebar_selection, kind);
@@ -418,15 +420,14 @@ impl Component for AppComponent {
         let main_chunks = Layout::horizontal([Constraint::Length(sidebar_width), Constraint::Min(0)]).split(rect);
 
         // Render components
-        if self.sidebar_visible {
+        if sidebar_width > 0 {
             self.sidebar.render(f, main_chunks[0]);
         }
         self.task_list.render(f, main_chunks[1]);
 
-        // Work in flight outranks whatever the last operation left behind. state.loading
-        // covers a sync from the moment StartSync is handled; is_syncing() covers the two
-        // frames either side of that, before the action lands and after it clears.
-        if self.state.loading || self.is_syncing() {
+        if self.is_syncing() {
+            Toast::spinner("Syncing Todoist", &self.config.theme).render(f, main_chunks[1]);
+        } else if self.state.loading {
             Toast::spinner(UI_LOADING_DATA, &self.config.theme).render(f, main_chunks[1]);
         } else if let Some(toast) = &self.toast {
             toast.render(f, main_chunks[1]);

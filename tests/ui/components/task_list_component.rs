@@ -174,3 +174,34 @@ fn upcoming_promotes_child_to_its_own_date() {
     list.update_data(vec![parent, child], vec![], vec![], vec![], SidebarSelection::Upcoming);
     assert_eq!(rendered_task_contents(&list), ["earlier", "later"]);
 }
+
+#[test]
+fn label_badge_obeys_display_switch() {
+    use minimalist::ui::core::Component;
+    use ratatui::{backend::TestBackend, Terminal};
+    let task = task_model(Uuid::new_v4(), None, "Research");
+    let label = minimalist::entities::label::Model {
+        uuid: Uuid::new_v4(),
+        backend_uuid: Uuid::nil(),
+        name: "urgent".into(),
+        remote_id: "1".into(),
+        is_favorite: false,
+        order_index: 1,
+    };
+    let mut list = TaskListComponent::new();
+    list.badges = std::sync::Arc::new([(task.uuid, vec![label.clone()])].into());
+    list.update_data(
+        vec![task],
+        vec![],
+        vec![],
+        vec![label.clone()],
+        SidebarSelection::Label(label.uuid),
+    );
+    let mut term = Terminal::new(TestBackend::new(90, 10)).unwrap();
+    for enabled in [true, false] {
+        list.display_config.show_labels = enabled;
+        term.draw(|f| list.render(f, f.area())).unwrap();
+        let screen: String = term.backend().buffer().content().iter().map(|c| c.symbol()).collect();
+        assert_eq!(screen.contains("@urgent"), enabled);
+    }
+}

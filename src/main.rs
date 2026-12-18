@@ -8,7 +8,7 @@
 //!
 //! * `-h, --help` - Show help message
 //! * `-V, --version` - Show version information
-//! * `-d, --debug` - Start from cached data without an initial remote sync
+//! * `-d, --debug` - Use cache only, without credentials or remote writes
 //! * `--generate-config` - Generate a default configuration file
 //!
 //! # Environment Variables

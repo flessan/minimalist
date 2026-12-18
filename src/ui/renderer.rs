@@ -16,11 +16,14 @@ use ratatui::{
 use std::io;
 
 // Drop runs on partial setup failures, event-loop errors and panic unwinding.
-struct TerminalGuard(bool);
-impl Drop for TerminalGuard {
+struct TerminalGuard<W: io::Write> {
+    mouse: bool,
+    output: W,
+}
+impl<W: io::Write> Drop for TerminalGuard<W> {
     fn drop(&mut self) {
-        let mut out = io::stdout();
-        if self.0 {
+        let out = &mut self.output;
+        if self.mouse {
             let _ = execute!(out, DisableMouseCapture);
         }
         let _ = execute!(out, LeaveAlternateScreen);
@@ -36,7 +39,10 @@ pub async fn run_app(
 ) -> anyhow::Result<()> {
     // Setup terminal
     enable_raw_mode()?;
-    let _guard = TerminalGuard(config.ui.mouse_enabled);
+    let _guard = TerminalGuard {
+        mouse: config.ui.mouse_enabled,
+        output: io::stdout(),
+    };
     let mut stdout = io::stdout();
     execute!(stdout, EnterAlternateScreen)?;
 
@@ -116,4 +122,25 @@ where
     }
 
     Ok(())
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    #[test]
+    fn unwind_sends_all_restoration_commands() {
+        let mut output = Vec::new();
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _guard = TerminalGuard {
+                mouse: true,
+                output: &mut output,
+            };
+            panic!("simulated draw failure");
+        }));
+        assert!(result.is_err());
+        let commands = String::from_utf8(output).unwrap();
+        for sequence in ["\x1b[?1000l", "\x1b[?1049l", "\x1b[?25h"] {
+            assert!(commands.contains(sequence));
+        }
+    }
 }

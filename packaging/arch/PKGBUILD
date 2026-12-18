@@ -8,7 +8,7 @@ url='https://github.com/flessan/minimalist'
 license=('MIT')
 depends=('glibc' 'gcc-libs' 'ca-certificates' 'bash' 'util-linux')
 makedepends=('rust>=1.94')
-options=('!lto')
+options=('!lto' '!debug')
 
 build() {
     cd "$startdir/../.."

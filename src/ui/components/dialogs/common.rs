@@ -82,3 +82,21 @@ pub mod shortcuts {
         ("Tab/⇧Tab", theme.info, "")
     }
 }
+
+/// Keep the caret inside the input, including when typing double-width characters.
+pub fn draw_input(
+    frame: &mut ratatui::Frame,
+    area: ratatui::layout::Rect,
+    paragraph: Paragraph<'_>,
+    text: &str,
+    cursor: usize,
+) {
+    if area.width < 3 || area.height < 3 {
+        return;
+    }
+    let prefix: String = text.chars().take(cursor).collect();
+    let cells = u16::try_from(Line::from(prefix).width()).unwrap_or(u16::MAX);
+    let scroll = cells.saturating_sub(area.width - 3);
+    frame.render_widget(paragraph.scroll((0, scroll)), area);
+    frame.set_cursor_position((area.x + 1 + (cells - scroll), area.y + 1));
+}

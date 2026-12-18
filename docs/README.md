@@ -4,6 +4,8 @@ This directory contains all documentation for Minimalist.
 
 ## User Documentation
 
+- [Installation, credentials, offline mode and Hyprland](../README.md)
+
 - **[Configuration Guide](CONFIGURATION.md)** - How to configure Minimalist
 - **[Keyboard Shortcuts](KEYBOARD_SHORTCUTS.md)** - Complete list of keyboard shortcuts and UI controls
 

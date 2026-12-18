@@ -422,7 +422,7 @@ impl Component for SidebarComponent {
                 Block::default()
                     .borders(Borders::ALL)
                     .border_type(BorderType::Rounded)
-                    .title("Navigation")
+                    .title("Minimalist")
                     .title_style(Style::default().fg(self.theme.text))
                     .border_style(Style::default().fg(self.theme.border)),
             )

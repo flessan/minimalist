@@ -76,6 +76,7 @@ pub enum Action {
     RefreshLocalData, // Debug mode: refresh from local DB without API sync
     SyncCompleted(SyncStatus),
     SyncFailed(String),
+    LoadFailed(String),
     DataLoaded {
         selection: SidebarSelection,
         links: Vec<crate::entities::task_label::Model>,

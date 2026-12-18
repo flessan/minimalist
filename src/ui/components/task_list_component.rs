@@ -38,6 +38,7 @@ use uuid::Uuid;
 /// The component automatically groups tasks based on the current view mode and
 /// provides appropriate headers and visual indicators.
 pub struct TaskListComponent {
+    pub offline: bool,
     pub items: Vec<TaskListItemType>,
     pub selected_index: usize,
     pub list_state: ListState,
@@ -62,6 +63,7 @@ impl Default for TaskListComponent {
 impl TaskListComponent {
     pub fn new() -> Self {
         Self {
+            offline: false,
             items: Vec::new(),
             tasks: Vec::new(),
             selected_index: 0,
@@ -628,6 +630,7 @@ impl Component for TaskListComponent {
         let tasks_list = if self.items.is_empty() {
             // Show contextual empty state message
             let empty_message = match &self.sidebar_selection {
+                _ if self.offline => "No cached tasks here. R reloads local data.",
                 SidebarSelection::Today => "No tasks due today. Press 'a' to create a task or 'r' to sync.",
                 SidebarSelection::Tomorrow => "No tasks due tomorrow. Press 'a' to create a task or 'r' to sync.",
                 SidebarSelection::Label(_) => "No tasks with this label. Press r to sync.",
@@ -645,7 +648,11 @@ impl Component for TaskListComponent {
             Block::default()
                 .borders(Borders::ALL)
                 .border_type(BorderType::Rounded)
-                .title("Tasks")
+                .title(if self.offline {
+                    "Tasks · Offline · R reload"
+                } else {
+                    "Tasks"
+                })
                 .title_style(Style::default().fg(self.theme.text))
                 .border_style(Style::default().fg(self.theme.border)),
         );
