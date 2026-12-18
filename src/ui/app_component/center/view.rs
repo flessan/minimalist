@@ -235,7 +235,7 @@ impl AppComponent {
             _ => vec![],
         }
     }
-    pub(super) fn draw_center(&mut self, f: &mut Frame, area: Rect) {
+    pub(in crate::ui::app_component) fn draw_center(&mut self, f: &mut Frame, area: Rect) {
         if area.is_empty() {
             return;
         }

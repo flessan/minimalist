@@ -220,7 +220,10 @@ SYNC & DATA
 r           Force sync with Todoist (online)
 R           Reload cache (--debug only)
 /           Search across all tasks
-G           Open the log dialog
+G L         Open the log dialog
+,           Account menu · O S settings · O I integrations
+O P         Profile · O W workspaces · G A reporting
+Ctrl+P      Print or export current tasks
 Ctrl+C      Quit application
 
 GENERAL CONTROLS

@@ -444,7 +444,7 @@ impl AppComponent {
                     c.layer.nav = false;
                     let rows = self.center_rows();
                     if let Some(row) = rows.get(i) {
-                        return Some(self.dispatch(&row.id, if m.column < r.x + 3 { -1 } else { 1 }));
+                        return Some(self.dispatch(&row.id, if m.column < r.x + 2 { -1 } else { 1 }));
                     }
                 } else {
                     return Some(self.dispatch(&id, 1));
