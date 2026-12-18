@@ -4,6 +4,8 @@ This document explains how to configure Minimalist.
 
 ## Configuration Files
 
+**Start here:** use `O S` for [live settings](ACCOUNT.md). Managed JSON preferences take precedence over both legacy files. The TOML examples below apply before migration.
+
 Minimalist supports configuration via TOML files. Configuration files are loaded in the following order of precedence:
 1. `./minimalist.toml` (project-specific config)
 2. `~/.config/minimalist/config.toml` (user config)
@@ -191,10 +193,10 @@ delete_entry = "D"
 ```
 
 - `master-stack` puts Details under the list when the body has at least 14 rows. `stack_percent` is the preferred inspector height (20–70). `columns` (legacy alias `split`) places Details to the right when 30 task columns and 20 inspector columns fit. `auto` reserves 46 task columns instead. `single` shows the focused pane only; all modes switch to this below 60 columns.
-- Widths are in columns. Nonzero `sidebar_percent` (1–45) and `inspector_percent` (1–50) override widths, subject to minimum and maximum sizes. Try 22 and 26 to leave about 52% for tasks in `columns`. The right edge of navigation and the left/top edge of Details are draggable. `+` and `-` resize the current split. `S` explicitly saves geometry and panel visibility in the XDG config directory as `workspace.toml`, overriding those fields on launch. Move that file aside to use config.toml again. `0` resets geometry for the session; press `S` to persist the reset.
+- Widths are in columns. Nonzero `sidebar_percent` (1–45) and `inspector_percent` (1–50) override widths, subject to minimum and maximum sizes. Try 22 and 26 to leave about 52% for tasks in `columns`. The right edge of navigation and the left/top edge of Details are draggable. `+` and `-` resize the current split. In legacy mode `S` explicitly saves geometry and panel visibility in the XDG config directory as `workspace.toml`, overriding those fields on launch. Move that file aside to use config.toml again. `0` resets geometry for the session; press `S` to persist the reset.
 - `theme_preset = "custom"` respects every explicit `[theme]` color with graphite defaults for missing values. To try the new colors even with a generated legacy theme, change only `theme_preset` to `"graphite"`. `"ansi"` uses named terminal colors for the palette. Neither replaces your saved custom colors.
 - `toggle_done`, `preview`, `focus_next` and `focus_previous` bind printable alternatives to Space, Enter, Tab and Shift+Tab. These terminal keys themselves remain available. Shortcuts apply outside inputs.
 - `show_status_bar = false` hides idle status; transient notices still appear. Footer and status disappear on very short terminals. `theme.accent` highlights focused borders, `selection_bg` marks selected rows, `info` is used for shortcut hints and the selector. Configure `[display]` independently of the preview.
 - `plain` replaces decorative task status, priority and sidebar glyphs with text. Both modes still use UTF-8 for borders and text. Neither needs Nerd Fonts.
 - Each shortcut accepts one printable non-space ASCII character, case sensitive. Choose a free key such as `n` for `create_task`. Default keys assigned to other actions and fixed navigation keys are reserved. Invalid, duplicate or unknown shortcuts are reported at startup; other bindings remain active. Dialog input takes priority over global bindings. The help panel and footer use the effective bindings.
-- Debug mode logs selector events and project counts to `G`; `[logging].enabled` additionally writes the application log to disk. Input diagnostics do not record arbitrary typed characters. Logs can still contain task metadata.
+- Debug mode logs selector events and project counts to `G L`; `[logging].enabled` additionally writes the application log to disk. Input diagnostics do not record arbitrary typed characters. Logs can still contain task metadata.

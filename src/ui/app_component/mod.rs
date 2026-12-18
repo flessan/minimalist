@@ -180,6 +180,8 @@ impl AppComponent {
 
         // Update task list
         self.config.display.plain_icons = self.config.ui.icon_mode == "plain";
+        self.task_list.spacious = self.config.preferences.spacious_rows;
+        self.task_list.strong_selection = self.config.preferences.strong_selection;
         self.task_list.confirm_delete = self.config.preferences.confirm_delete;
         self.task_list.checkboxes = self.config.preferences.checkboxes;
         self.task_list.offline = self.sync_service.is_debug_mode();
@@ -210,7 +212,8 @@ impl AppComponent {
     /// on every tick. It stays `None` in debug mode, where no sync ever runs.
     fn auto_sync_due(&self) -> bool {
         let interval = Duration::from_secs(self.config.sync.auto_sync_interval_minutes * 60);
-        self.config.preferences.automatic
+        !self.sync_service.is_debug_mode()
+            && self.config.preferences.automatic
             && !interval.is_zero()
             && self.active_sync_task.is_none()
             && self.last_sync_attempt.is_some_and(|at| at.elapsed() >= interval)

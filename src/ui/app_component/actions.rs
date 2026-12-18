@@ -17,6 +17,7 @@ impl AppComponent {
         match action {
             Action::ToggleSidebar => {
                 self.sidebar_visible = !self.sidebar_visible;
+                self.config.ui.sidebar_visible = self.sidebar_visible;
                 Action::None
             }
             Action::Quit => {

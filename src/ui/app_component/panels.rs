@@ -30,7 +30,7 @@ pub(super) struct Workspace {
     footer: Vec<(Rect, char)>,
     pub(super) menu: Option<usize>,
     menu_rows: Vec<Rect>,
-    detail: bool,
+    pub(super) detail: bool,
     offset: u16,
     selected: Option<Uuid>,
 }
@@ -534,6 +534,14 @@ impl AppComponent {
             Constraint::Length((ui.show_footer && rect.height >= 8).into()),
         ])
         .areas(rect);
+        let body = if self.config.preferences.panel_gaps && body.width >= 64 && body.height >= 14 {
+            body.inner(ratatui::layout::Margin {
+                vertical: 1,
+                horizontal: 1,
+            })
+        } else {
+            body
+        };
         let single = body.width < 60 || ui.layout == "single";
         self.workspace.body = body;
         self.workspace.single = single;

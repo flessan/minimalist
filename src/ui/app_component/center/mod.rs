@@ -152,6 +152,9 @@ impl Center {
             return;
         }
         self.account.errors.clear();
+        self.account.profile = None;
+        self.account.teams.clear();
+        self.account.stats = Stats::default();
         self.account.fetched = Some(Instant::now());
         for r in [Request::Profile, Request::Stats, Request::Teams] {
             self.issue(sync.clone(), r);
@@ -203,6 +206,7 @@ impl AppComponent {
             let c = &mut self.center;
             match event {
                 Event::Message(msg) => c.note = msg,
+                Event::Account(_, _) if self.sync_service.is_debug_mode() => continue,
                 Event::Account(write, result) => {
                     if write {
                         c.account.writing = false;
@@ -285,7 +289,11 @@ impl AppComponent {
                 "Disconnect this session? Cache and credentials are retained.",
                 Job::Disconnect,
             ),
+            "Create team" if self.sync_service.is_debug_mode() => {
+                c.note = "Offline: restart with Todoist connected".into()
+            }
             "Create team" => c.edit("Team name", String::new()),
+            "Retry" if self.sync_service.is_debug_mode() => c.note = "Offline: restart with Todoist connected".into(),
             "Retry" => {
                 c.account.fetched = None;
                 c.refresh(&self.sync_service);
@@ -369,6 +377,7 @@ impl AppComponent {
             }
             return Some(Action::None);
         }
+        c.note.clear();
         let layer = &mut c.layer;
         let settings = layer.page == "Settings";
         if settings && matches!(key.code, K::Tab | K::BackTab) {
@@ -398,6 +407,9 @@ impl AppComponent {
             K::End => l.index = n - 1,
             K::Enter | K::Left | K::Right | K::Char(' ' | '-' | '+') => {
                 if let Some(row) = rows.get(l.index) {
+                    if !row.id.starts_with('/') && !matches!(key.code, K::Enter | K::Char(' ')) {
+                        return Some(Action::None);
+                    }
                     return Some(self.dispatch(
                         &row.id,
                         if matches!(key.code, K::Left | K::Char('-')) {
@@ -442,6 +454,7 @@ impl AppComponent {
                     let i = i.parse::<usize>().ok()?;
                     c.layer.index = i;
                     c.layer.nav = false;
+                    c.note.clear();
                     let rows = self.center_rows();
                     if let Some(row) = rows.get(i) {
                         return Some(self.dispatch(&row.id, if m.column < r.x + 2 { -1 } else { 1 }));

@@ -108,11 +108,13 @@ Cache ada di `${XDG_DATA_HOME:-~/.local/share}/minimalist/minimalist.db` (mode `
 
 ## Pemakaian
 
+**Menu akun:** klik inisial di kanan atas atau tekan `,`. Tekan `O` lalu `S` untuk Settings. Gunakan Tab untuk berpindah dari kategori ke kontrol. Pengaturan langsung disimpan di `preferences.json` tanpa menghapus TOML atau token. `O I` membuka integrasi, `O W` membuka tim, `G A` membuka laporan, `Ctrl+P` membuka ekspor. [Panduan akun, penyimpanan dan privasi](docs/ACCOUNT.md).
+
 **Membuat task** — `a` membuka formulir sesuai tampilan. Today mengisi tanggal hari ini, Tomorrow besok, keduanya ke Inbox. Upcoming menampilkan pilihan tanggal mulai besok. Project mengisi project aktif. Label otomatis menambahkan label yang sedang dibuka. Project dan Label awalnya tanpa tanggal. `PgUp` / `PgDn` atau klik baris tanggal untuk mengubah hari (hari ini sampai 89 hari ke depan). Tab mengganti project; `↓` mengaktifkan selector, `←/→` mengganti pilihan dan `↑` kembali ke teks. Klik selector untuk maju atau gunakan roda mouse. Enter atau klik Save menyimpan. Jika tidak ada project lain, selector menjelaskan bahwa hanya Inbox yang tersedia.
 
 Setelah tersimpan, konfirmasi menampilkan tujuan dan task baru dipilih. Jika kamu mengubah tanggal atau project sehingga keluar dari filter asal, tampilan mengikuti tujuan baru, kecuali jika kamu sudah pindah tampilan saat request berlangsung. Jangan mengulang submit jika muncul pesan bahwa task tersimpan di server tetapi cache gagal diperbarui; gunakan sync dahulu.
 
-**Workspace** — `master-stack` menaruh navigasi di kiri, dengan daftar task di atas detail. Tekan `z` untuk berganti antara `master-stack`, `single`, `auto`, dan `columns`. Tab / Shift+Tab atau ← / → memindahkan fokus. Di bawah 60 kolom hanya panel aktif yang terlihat. Seret tepi kanan navigasi atau tepi dalam Details untuk mengubah ukuran. `S` menyimpan layout terpisah di `$XDG_CONFIG_HOME/minimalist/workspace.toml` (biasanya `~/.config/minimalist/workspace.toml`). File ini lebih diutamakan untuk ukuran dan layout. Pindahkan file tersebut jika ingin kembali memakai pengaturan `config.toml`. Tidak ada perubahan otomatis pada konfigurasi Hyprland.
+**Workspace** — `master-stack` menaruh navigasi di kiri, dengan daftar task di atas detail. Tekan `z` untuk berganti antara `master-stack`, `single`, `auto`, dan `columns`. Tab / Shift+Tab atau ← / → memindahkan fokus. Di bawah 60 kolom hanya panel aktif yang terlihat. Seret tepi kanan navigasi atau tepi dalam Details untuk mengubah ukuran. `S` menyimpan layout ke `preferences.json` atau ke `workspace.toml` jika masih dalam mode TOML. Tidak ada perubahan otomatis pada konfigurasi Hyprland.
 
 **Tema lama** — jika sebelumnya memakai `--generate-config`, tambahkan `theme_preset = "graphite"` di dalam bagian `[ui]` yang sudah ada. Tidak perlu menghapus `[theme]`. Ubah ke `"custom"` untuk memakai kembali warna sendiri atau `"ansi"` untuk terminal terbatas. Gunakan `icon_mode = "plain"` jika simbol tidak terbaca.
 
@@ -133,7 +135,7 @@ Setelah tersimpan, konfirmasi menampilkan tujuan dan task baru dipilih. Jika kam
 | `A`, `E`, `D` | Buat project, edit/hapus project atau label terpilih |
 | Tab / Shift+Tab | Pilih project berikut/sebelumnya di dialog task atau parent saat membuat project |
 | Enter / Esc di dialog | Simpan/konfirmasi atau tutup |
-| `/`, `r`, `G` | Cari di cache, sinkronkan, lihat log |
+| `/`, `r`, `G L` | Cari di cache, sinkronkan, lihat log |
 | `?` / `h`, `q` | Bantuan, keluar |
 
 Klik memilih baris; roda mouse mengubah pilihan di panel di bawah pointer. Pilihan project berputar kembali ke awal. Saat membuat task, gunakan Inbox untuk tanpa project khusus. Parent project baru dapat dipilih dari project root non-Inbox. Task yang punya label sendiri tetap bisa ditemukan meski parent tidak berlabel. Subtask muncul di bawah parent yang sesuai, atau sebagai baris sendiri jika parent di luar hasil atau di grup tanggal lain.
@@ -166,8 +168,8 @@ Launcher memakai `flock` dan penanda di `$XDG_RUNTIME_DIR` per instance Hyprland
 
 - **Autostart tidak terlihat:** uji `minimalist` di terminal, lalu periksa `command -v minimalist minimalist-launch`, environment sesi dan workspace tujuan. Coba `MINIMALIST_TERMINAL=foot minimalist-launch` sekali di sesi Hyprland baru.
 - **Token ditolak:** periksa lokasi XDG dan `chmod 600 ~/.config/minimalist/token` untuk lokasi default. Environment yang sudah kedaluwarsa mengalahkan file.
-- **Sync gagal:** cache terakhir dipertahankan jika fetch gagal, termasuk fetch section. Periksa koneksi dan `G`, lalu `r`. Logging file opsional dapat memuat isi task; jangan unggah tanpa menyuntingnya.
-- **Tab tidak bergerak:** pastikan sudah ada project non-Inbox. Jalankan `minimalist --debug`, buka `a`, tekan Tab, Shift+Tab, lalu Esc dan `G`. Cari `input` dan `selector:`. Jika tidak ada `input`, periksa binding compositor, terminal atau multiplexer. Ctrl+I umumnya mengirim byte yang sama dengan Tab; coba ↓ lalu → sebagai jalur independen. Gunakan `b` untuk memberi ruang task pada terminal sempit.
+- **Sync gagal:** cache terakhir dipertahankan jika fetch gagal, termasuk fetch section. Periksa koneksi dan `G L`, lalu `r`. Jangan bagikan log lama yang mungkin berisi data pribadi.
+- **Tab tidak bergerak:** pastikan sudah ada project non-Inbox. Jalankan `minimalist --debug`, buka `a`, tekan Tab, Shift+Tab, lalu Esc dan `G L`. Cari `input` dan `render selector:`. Jika tidak ada `input`, periksa binding compositor, terminal atau multiplexer. Ctrl+I umumnya mengirim byte yang sama dengan Tab; coba ↓ lalu → sebagai jalur independen. Gunakan `b` untuk memberi ruang task pada terminal sempit.
 - **Terminal tertinggal setelah penghentian paksa:** jalankan `reset`. Cleanup normal dan panic unwinding tidak dapat menangani SIGKILL.
 
 [Shortcut lengkap](docs/KEYBOARD_SHORTCUTS.md) · [Arsitektur](docs/ARCHITECTURE.md) · [Pengembangan](docs/DEVELOPMENT.md) · [Lisensi MIT](LICENSE)

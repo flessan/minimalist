@@ -37,6 +37,9 @@ pub struct Preferences {
     pub startup_sync: bool,
     pub automatic: bool,
     pub contextual_project: bool,
+    pub spacious_rows: bool,
+    pub panel_gaps: bool,
+    pub strong_selection: bool,
     pub title_search: bool,
     pub support: String,
 }
@@ -68,6 +71,9 @@ impl Default for Preferences {
             startup_sync: true,
             automatic: true,
             contextual_project: true,
+            spacious_rows: false,
+            panel_gaps: false,
+            strong_selection: true,
             title_search: false,
             support: String::new(),
         }
@@ -124,7 +130,7 @@ impl Config {
             if first.len() == 1 {
                 let c = first.as_bytes()[0] as char;
                 ensure!(
-                    !self.keybindings.assigned(c) && !"jkKJHL?hpTtWwR".contains(c) && !(c == 'G' && parts.len() == 1),
+                    !(self.keybindings.assigned(c) || "jkKJHL?hpTtWwR".contains(c) || c == 'G' && parts.len() == 1),
                     "Conflict with workspace shortcut {c}"
                 );
             }

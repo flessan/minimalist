@@ -320,6 +320,9 @@ impl AppComponent {
             }
         }
         if nav_only {
+            let cross = Rect::new(body.right().saturating_sub(4), body.y, body.width.min(3), 1);
+            f.render_widget(Paragraph::new(" × ").style(selected), cross);
+            l.hits.push((cross, "Cancel".into()));
             return;
         }
         let title = if settings {
@@ -344,6 +347,33 @@ impl AppComponent {
         f.render_widget(Paragraph::new(" × ").style(selected), close);
         l.hits.push((close, "Cancel".into()));
         let [main, foot] = Layout::vertical([Constraint::Min(0), Constraint::Length(1)]).areas(inner);
+        let preview = settings && main.width >= 80 && matches!(l.category, 0..=5);
+        let [main, sample] =
+            Layout::horizontal([Constraint::Min(0), Constraint::Length(if preview { 32 } else { 0 })]).areas(main);
+        if preview {
+            let help = match l.category {
+                0 => "Pick a preset or enter #RRGGBB. Choose custom to restore saved colors.",
+                1 => {
+                    "Widths use columns. A nonzero percentage overrides a fixed width. Stack height is a share of rows."
+                }
+                2 => "Details follows the selected task. Fields here change local display only.",
+                3 => "Enter a startup view or project name. Space also completes the selected task.",
+                4 => "Enter edits a shortcut. Try O K or Ctrl+P. Ctrl+U clears the field. Conflicts are rejected.",
+                _ => "Intervals use minutes. Zero disables automatic sync. These options are local only.",
+            };
+            let b = panel(" Live preview ".into(), true);
+            let sample_inner = b.inner(sample);
+            f.render_widget(b, sample);
+            let lines = vec![
+                ratatui::text::Line::styled(" ▌  Selected task", selected),
+                ratatui::text::Line::styled("    #Project   @label", style.fg(theme.info)),
+                ratatui::text::Line::styled("    ✓ Saved", style.fg(theme.success)),
+                ratatui::text::Line::raw(""),
+                ratatui::text::Line::styled(help, style.fg(theme.text_muted)),
+            ];
+            f.render_widget(Paragraph::new(lines).wrap(Wrap { trim: true }), sample_inner);
+        }
+
         if overlay {
             let (text, button) = if let Some(e) = &l.edit {
                 let tail = e
@@ -414,6 +444,19 @@ impl AppComponent {
                     line = line.add_modifier(Modifier::BOLD);
                 }
                 f.render_widget(Paragraph::new(format!("{marker} {}", row.label)).style(line), r);
+                if row.id.starts_with("/theme/") && r.width > 28 {
+                    if let Some(color) = row
+                        .label
+                        .split_whitespace()
+                        .last()
+                        .and_then(|s| s.parse::<ratatui::style::Color>().ok())
+                    {
+                        f.render_widget(
+                            Paragraph::new("    ").style(Style::default().bg(color)),
+                            Rect::new(r.right() - 5, r.y, 4, 1),
+                        );
+                    }
+                }
                 l.hits.push((r, format!("Row {i}")));
             }
         }

@@ -41,6 +41,8 @@ pub struct TaskListComponent {
     pub offline: bool,
     pub(crate) checkboxes: bool,
     pub(crate) confirm_delete: bool,
+    pub(crate) spacious: bool,
+    pub(crate) strong_selection: bool,
     pub(crate) pending: std::collections::HashMap<Uuid, bool>,
     pub keys: crate::config::Keybindings,
     children: std::collections::HashMap<Uuid, Vec<usize>>,
@@ -73,6 +75,8 @@ impl TaskListComponent {
             offline: false,
             checkboxes: true,
             confirm_delete: true,
+            spacious: false,
+            strong_selection: true,
             pending: Default::default(),
             keys: Default::default(),
             children: Default::default(),
@@ -393,6 +397,11 @@ impl TaskListComponent {
         // Create and add the task item
         let badges = self.badges.get(&task.uuid).cloned().unwrap_or_else(Vec::new);
         let task_item = TaskItem::new(task.clone(), depth, child_count, project_name, badges);
+        if self.spacious && matches!(self.items.last(), Some(TaskListItemType::Task(_))) {
+            self.items.push(TaskListItemType::Header(
+                super::task_list_item_component::HeaderItem::new(String::new(), 0),
+            ));
+        }
         self.items.push(TaskListItemType::Task(Box::new(task_item)));
 
         for index in children {
@@ -654,7 +663,7 @@ impl Component for TaskListComponent {
             .highlight_style(
                 Style::default()
                     .fg(self.theme.text)
-                    .bg(if self.focused {
+                    .bg(if self.focused && self.strong_selection {
                         self.theme.selection_bg
                     } else {
                         self.theme.border_dim

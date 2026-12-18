@@ -4,6 +4,7 @@ use serde_json::{json, Value};
 const APPEARANCE: &[&str] = &[
     "/ui/theme_preset",
     "/ui/icon_mode",
+    "/preferences/strong_selection",
     "/theme/thick_focus",
     "/theme/filled_titles",
     "/theme/accent",
@@ -31,6 +32,7 @@ const WORKSPACE: &[&str] = &[
     "/ui/inspector_percent",
     "/ui/show_status_bar",
     "/ui/show_footer",
+    "/preferences/panel_gaps",
 ];
 const PANELS: &[&str] = &[
     "/ui/preview_description",
@@ -48,6 +50,7 @@ const BEHAVIOR: &[&str] = &[
     "/preferences/contextual_project",
     "/preferences/checkboxes",
     "/preferences/title_search",
+    "/preferences/spacious_rows",
 ];
 const INPUT: &[&str] = &[
     "/ui/mouse_enabled",
@@ -82,6 +85,9 @@ fn setting(path: &str, raw: &Value) -> Row {
     let label = match name {
         "default_project" => "Startup view / project",
         "contextual_project" => "New tasks use current project",
+        "spacious_rows" => "Extra row between tasks",
+        "panel_gaps" => "Outer panel gaps",
+        "strong_selection" => "High contrast selection",
         "title_search" => "Search titles only",
         "automatic" => "Automatic sync",
         "thick_focus" => "Thick focused borders",
@@ -185,6 +191,7 @@ impl AppComponent {
             return;
         }
         self.config = cfg;
+        self.workspace.detail = false;
         self.sidebar_visible = self.config.ui.sidebar_visible;
         self.dialog.keys = self.config.keybindings.clone();
         self.sync_component_data();
@@ -215,6 +222,12 @@ impl AppComponent {
             };
         }
         if path.starts_with("/theme/") {
+            if self.config.ui.theme_preset != "custom" {
+                let mut custom = serde_json::to_value(cfg.preferences.custom.clone().unwrap_or_default()).unwrap();
+                let key = path.trim_start_matches("/theme/");
+                custom[key] = serde_json::to_value(&cfg.theme).unwrap()[key].clone();
+                cfg.theme = serde_json::from_value(custom).unwrap();
+            }
             cfg.ui.theme_preset = "custom".into();
             cfg.preferences.custom = Some(cfg.theme.clone());
         }

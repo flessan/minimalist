@@ -41,7 +41,8 @@ This document lists all available keyboard shortcuts and TUI controls.
 - **`b`** Toggle sidebar visibility
 - **`/`** Open task search dialog (search across all tasks)
 - **`r`** Force sync with Todoist (online only)
-- **`G`** Open the log dialog
+- **`G L`** Open the log dialog
+- **`,`** Account menu. See [application shortcuts](ACCOUNT.md) for settings, reports and integrations.
 - **`?`** or **`h`** Toggle help panel
 - **`q`** Quit the application
 - **`Esc`** Close the dialog on screen. With no dialog open, quit the application.
