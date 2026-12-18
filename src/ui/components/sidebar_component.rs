@@ -420,9 +420,14 @@ impl Component for SidebarComponent {
             .block(
                 Block::default()
                     .borders(Borders::ALL)
-                    .border_type(BorderType::Rounded)
+                    .style(Style::default().bg(self.theme.pane_surface(self.focused)))
+                    .border_type(if self.focused {
+                        BorderType::Thick
+                    } else {
+                        BorderType::Plain
+                    })
                     .title("Minimalist")
-                    .title_style(Style::default().fg(self.theme.text))
+                    .title_style(self.theme.pane_title(self.focused))
                     .border_style(Style::default().fg(if self.focused {
                         self.theme.accent
                     } else {

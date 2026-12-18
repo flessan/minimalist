@@ -13,8 +13,16 @@ enum Pane {
     Tasks,
     Preview,
 }
+pub(super) fn percent(size: u16, ratio: u16) -> u16 {
+    (u32::from(size) * u32::from(ratio) / 100) as u16
+}
 #[derive(Default)]
 pub(super) struct Workspace {
+    body: Rect,
+    single: bool,
+    available: [bool; 3],
+    drag: Option<Pane>,
+    menu_at: Option<(u16, u16)>,
     focus: Pane,
     sidebar: Rect,
     tasks: Rect,
@@ -39,7 +47,11 @@ impl Workspace {
                 Pane::Tasks => self.tasks,
                 Pane::Preview => self.preview,
             };
-            if !area.is_empty() {
+            if if self.single {
+                self.available[self.focus as usize]
+            } else {
+                !area.is_empty()
+            } {
                 break;
             }
         }
@@ -69,13 +81,79 @@ impl AppComponent {
     pub fn selected_task_id(&self) -> Option<Uuid> {
         self.task_list.get_selected_task().map(|t| t.uuid)
     }
+    fn resize(&mut self, pane: Pane, delta: i16) {
+        let ws = &self.workspace;
+        let ui = &mut self.config.ui;
+        if pane == Pane::Sidebar {
+            ui.sidebar_percent = 0;
+            ui.sidebar_width = ws.sidebar.width.saturating_add_signed(delta).clamp(15, 50);
+        } else if ui.layout == "master-stack" {
+            let height = ws.preview.height.saturating_add_signed(delta);
+            ui.stack_percent =
+                ((u32::from(height) * 100).div_ceil(u32::from(ws.body.height.max(1))) as u16).clamp(20, 70);
+        } else {
+            ui.inspector_percent = 0;
+            ui.preview_width = ws.preview.width.saturating_add_signed(delta).clamp(20, 100);
+        }
+    }
     fn command(&mut self, code: Key) -> Action {
         match code {
+            Key::Char(']' | '[') => {
+                self.workspace.cycle(code == Key::Char('['));
+                Action::None
+            }
+            Key::Char('+' | '-') => {
+                let delta = if code == Key::Char('+') { 2 } else { -2 };
+                let pane = self.workspace.focus;
+                self.resize(pane, if pane == Pane::Tasks { -delta } else { delta });
+                Action::None
+            }
+            Key::Char('i') => {
+                if self.config.ui.show_tasks {
+                    self.config.ui.show_preview = !self.config.ui.show_preview;
+                    self.workspace.detail = false;
+                }
+                Action::None
+            }
+            Key::Char('z') => {
+                self.workspace.detail = false;
+                self.config.ui.layout = match self.config.ui.layout.as_str() {
+                    "auto" => "columns",
+                    "columns" => "master-stack",
+                    "master-stack" => "single",
+                    _ => "auto",
+                }
+                .into();
+                self.toast = Some(Toast::success(&self.config.ui.layout, &self.config.theme));
+                Action::None
+            }
+            Key::Char('0') => {
+                let ui = &mut self.config.ui;
+                ui.sidebar_percent = 0;
+                ui.inspector_percent = 0;
+                ui.stack_percent = 37;
+                ui.sidebar_width = 30;
+                ui.preview_width = 38;
+                ui.layout = "auto".into();
+                ui.show_preview = true;
+                self.sidebar_visible = true;
+                self.workspace = Workspace::default();
+                Action::None
+            }
+            Key::Char('S') => {
+                self.config.ui.sidebar_visible = self.sidebar_visible;
+                self.toast = Some(match self.config.ui.save_workspace() {
+                    Ok(()) => Toast::success("Saved workspace.toml", &self.config.theme),
+                    Err(e) => Toast::error(&e.to_string(), &self.config.theme),
+                });
+                Action::None
+            }
             Key::Char('\t') => {
                 self.workspace.cycle(false);
                 Action::None
             }
             Key::Char('m') => {
+                self.workspace.menu_at = None;
                 self.workspace.menu = Some(0);
                 Action::None
             }
@@ -205,6 +283,45 @@ impl AppComponent {
             return self.dialog.handle_mouse(mouse);
         }
         let point = (mouse.column, mouse.row).into();
+        let ws = &mut self.workspace;
+        match mouse.kind {
+            Mouse::Up(_) => {
+                ws.drag = None;
+                return Action::None;
+            }
+            Mouse::Drag(MouseButton::Left) => {
+                if let Some(pane) = ws.drag {
+                    let delta = if pane == Pane::Sidebar {
+                        i32::from(mouse.column) + 1 - i32::from(ws.sidebar.right())
+                    } else if self.config.ui.layout == "master-stack" {
+                        i32::from(ws.preview.y) - i32::from(mouse.row)
+                    } else {
+                        i32::from(ws.preview.x) - i32::from(mouse.column)
+                    };
+                    self.resize(pane, delta.clamp(-100, 100) as i16);
+                }
+                return Action::None;
+            }
+            Mouse::Down(MouseButton::Left) if ws.menu.is_none() && !ws.single && ws.body.contains(point) => {
+                ws.drag = if !ws.sidebar.is_empty() && mouse.column + 1 == ws.sidebar.right() {
+                    Some(Pane::Sidebar)
+                } else if !ws.preview.is_empty()
+                    && !ws.tasks.is_empty()
+                    && ws.preview.contains(point)
+                    && if self.config.ui.layout == "master-stack" {
+                        mouse.row == ws.preview.y
+                    } else {
+                        mouse.column == ws.preview.x
+                    }
+                {
+                    Some(Pane::Preview)
+                } else {
+                    None
+                };
+            }
+            _ => {}
+        }
+
         let right = mouse.kind == Mouse::Down(MouseButton::Right);
         let click = right || mouse.kind == Mouse::Down(MouseButton::Left);
         if self.workspace.menu.is_some() {
@@ -267,6 +384,7 @@ impl AppComponent {
             return Action::None;
         };
         if right {
+            ws.menu_at = Some((mouse.column, mouse.row));
             ws.menu = Some(0);
         }
         action
@@ -350,22 +468,61 @@ impl AppComponent {
             Constraint::Length((ui.show_footer && rect.height >= 8).into()),
         ])
         .areas(rect);
-        let sidebar = if self.sidebar_visible && body.width >= 44 && !self.workspace.detail {
-            self.calculate_sidebar_width(body.width)
+        let single = body.width < 60 || ui.layout == "single";
+        self.workspace.body = body;
+        self.workspace.single = single;
+        self.workspace.available = [self.sidebar_visible, ui.show_tasks, ui.show_preview];
+        if single && !self.workspace.detail && !self.workspace.available[self.workspace.focus as usize] {
+            self.workspace.cycle(false);
+        }
+        let (side, tasks, preview) = if self.workspace.detail {
+            (Rect::default(), Rect::default(), body)
+        } else if single {
+            let mut panes = [Rect::default(); 3];
+            panes[self.workspace.focus as usize] = body;
+            (panes[0], panes[1], panes[2])
         } else {
-            0
+            let width = if self.sidebar_visible {
+                self.calculate_sidebar_width(body.width)
+            } else {
+                0
+            };
+            let [side, main] = Layout::horizontal([Constraint::Length(width), Constraint::Min(0)]).areas(body);
+            let stack = ui.layout == "master-stack";
+
+            let size = if stack { main.height } else { main.width };
+            let inspector = if !ui.show_tasks {
+                size
+            } else if !ui.show_preview {
+                0
+            } else if stack {
+                if size >= 14 {
+                    percent(size, ui.stack_percent).clamp(6, size - 7)
+                } else {
+                    0
+                }
+            } else {
+                let requested = if ui.inspector_percent == 0 {
+                    ui.preview_width
+                } else {
+                    percent(body.width, ui.inspector_percent).clamp(20, 100)
+                };
+                let min = if ui.layout == "auto" { 46 } else { 30 };
+                if size >= min + 20 {
+                    requested.min(size - min)
+                } else {
+                    0
+                }
+            };
+            let constraints = [Constraint::Min(0), Constraint::Length(inspector)];
+            let [tasks, preview] = if stack {
+                Layout::vertical(constraints)
+            } else {
+                Layout::horizontal(constraints)
+            }
+            .areas(main);
+            (side, tasks, preview)
         };
-        let remaining = body.width.saturating_sub(sidebar);
-        let right = if self.workspace.detail || !ui.show_tasks {
-            remaining
-        } else if ui.show_preview && remaining >= ui.preview_width + if ui.layout == "split" { 24 } else { 46 } {
-            ui.preview_width
-        } else {
-            0
-        };
-        let [side, tasks, preview] =
-            Layout::horizontal([Constraint::Length(sidebar), Constraint::Min(0), Constraint::Length(right)])
-                .areas(body);
         self.workspace.sidebar = side;
         self.workspace.tasks = tasks;
         self.workspace.preview = preview;
@@ -408,7 +565,18 @@ impl AppComponent {
                 .sum();
             let p = Paragraph::new(text)
                 .wrap(Wrap { trim: false })
-                .block(Block::bordered().title("Details").border_style(Style::default().fg(color)))
+                .block(
+                    Block::bordered()
+                        .border_type(if self.workspace.focus == Pane::Preview {
+                            ratatui::widgets::BorderType::Thick
+                        } else {
+                            ratatui::widgets::BorderType::Plain
+                        })
+                        .title("Details")
+                        .title_style(theme.pane_title(self.workspace.focus == Pane::Preview))
+                        .style(Style::default().bg(theme.pane_surface(self.workspace.focus == Pane::Preview)))
+                        .border_style(Style::default().fg(color)),
+                )
                 .style(Style::default().fg(theme.text));
             let limit = height.saturating_sub(preview.height.saturating_sub(2) as usize);
             self.workspace.offset = self.workspace.offset.min(limit as u16);
@@ -444,7 +612,12 @@ impl AppComponent {
         let theme = &self.config.theme;
         if let Some(index) = self.workspace.menu {
             let choices = self.workspace.choices();
-            let popup = crate::ui::layout::LayoutManager::centered_rect_lines(50, choices.len() as u16 + 2, body);
+            let mut popup = crate::ui::layout::LayoutManager::centered_rect_lines(50, choices.len() as u16 + 2, body);
+            if let Some((x, y)) = self.workspace.menu_at {
+                popup.width = body.width.min(30);
+                popup.x = x.min(body.right().saturating_sub(popup.width));
+                popup.y = y.min(body.bottom().saturating_sub(popup.height));
+            }
             let block = Block::bordered().title("Actions").style(Style::default().fg(theme.info));
             let inner = block.inner(popup);
             f.render_widget(Clear, popup);

@@ -24,6 +24,8 @@ pub async fn next_event() -> anyhow::Result<EventType> {
                 if matches!(
                     mouse.kind,
                     crossterm::event::MouseEventKind::Down(_)
+                        | crossterm::event::MouseEventKind::Drag(_)
+                        | crossterm::event::MouseEventKind::Up(_)
                         | crossterm::event::MouseEventKind::ScrollUp
                         | crossterm::event::MouseEventKind::ScrollDown
                 ) =>

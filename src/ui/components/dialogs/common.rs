@@ -9,9 +9,9 @@ use ratatui::{
 pub fn create_dialog_block<'a>(title: &'a str, theme_color: Color) -> Block<'a> {
     Block::default()
         .borders(Borders::ALL)
-        .border_type(BorderType::Rounded)
+        .border_type(BorderType::Thick)
+        .title_style(Style::default().bg(theme_color).fg(Color::Black).add_modifier(Modifier::BOLD))
         .title(title)
-        .title_style(Style::default().fg(theme_color).add_modifier(Modifier::BOLD))
         .style(Style::default().fg(theme_color))
 }
 
@@ -43,9 +43,12 @@ pub fn create_selection_paragraph(value: String, field_title: &str, theme: &Them
         .title_style(Style::default().fg(theme.text))
         .style(Style::default().fg(theme.border_dim));
 
-    Paragraph::new(format!("› {value}"))
-        .block(block)
-        .style(Style::default().fg(theme.info).add_modifier(Modifier::BOLD))
+    let active = field_title.contains("[active]");
+    Paragraph::new(format!("› {value}")).block(block).style(if active {
+        theme.pane_title(true)
+    } else {
+        Style::default().fg(theme.info).add_modifier(Modifier::BOLD)
+    })
 }
 
 /// Keep the caret inside the input, including when typing double-width characters.

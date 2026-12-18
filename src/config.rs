@@ -48,7 +48,12 @@ pub struct UiConfig {
     /// Sidebar width in columns
     pub sidebar_width: u16,
     /// Show sidebar on startup
+    #[serde(alias = "show_sidebar")]
     pub sidebar_visible: bool,
+    pub theme_preset: String,
+    pub stack_percent: u16,
+    pub sidebar_percent: u16,
+    pub inspector_percent: u16,
     pub layout: String,
     pub preview_width: u16,
     pub show_preview: bool,
@@ -103,6 +108,10 @@ impl Default for UiConfig {
             mouse_enabled: true,
             sidebar_width: SIDEBAR_DEFAULT_WIDTH,
             sidebar_visible: true,
+            theme_preset: "custom".into(),
+            stack_percent: 37,
+            sidebar_percent: 0,
+            inspector_percent: 0,
             layout: "auto".into(),
             preview_width: 38,
             show_preview: true,
@@ -147,11 +156,31 @@ impl Config {
     pub fn load() -> Result<(Self, Vec<ThemeWarning>)> {
         let config_path = Self::find_config_file()?;
 
-        if let Some(path) = config_path {
-            Self::load_from_file(&path)
+        let (mut config, warnings) = if let Some(path) = config_path {
+            Self::load_from_file(path)?
         } else {
-            Ok((Self::default(), Vec::new()))
+            (Self::default(), Vec::new())
+        };
+        if let Ok(dir) = Self::get_xdg_config_dir() {
+            let path = dir.join("workspace.toml");
+            if path.exists() {
+                let mut candidate = config.clone();
+                let loaded = std::fs::read_to_string(path)
+                    .ok()
+                    .and_then(|s| toml::from_str::<WorkspaceSettings>(&s).ok());
+                if let Some(settings) = loaded {
+                    settings.apply(&mut candidate.ui);
+                    if candidate.validate().is_ok() {
+                        config = candidate;
+                    } else {
+                        config.shortcut_warnings.push("Ignoring invalid workspace dimensions".into());
+                    }
+                } else {
+                    config.shortcut_warnings.push("Ignoring unreadable workspace.toml".into());
+                }
+            }
         }
+        Ok((config, warnings))
     }
 
     /// Load configuration from a specific file.
@@ -168,7 +197,13 @@ impl Config {
         let raw: RawConfig = toml::from_str(&content)
             .with_context(|| format!("Failed to parse config file: {}", path.as_ref().display()))?;
 
-        let (theme, warnings) = Theme::from_raw(raw.theme, &content);
+        let (mut theme, warnings) = Theme::from_raw(raw.theme, &content);
+        match raw.ui.theme_preset.as_str() {
+            "graphite" => theme = Theme::default(),
+            "ansi" => theme = Theme::ansi(),
+            "custom" => {}
+            _ => anyhow::bail!("ui.theme_preset: use custom, graphite or ansi"),
+        }
 
         let (keybindings, shortcut_warnings) = Keybindings::load(raw.keybindings);
         let config = Config {
@@ -211,8 +246,11 @@ impl Config {
             "ui.icon_mode must be unicode or plain"
         );
         anyhow::ensure!(
-            matches!(self.ui.layout.as_str(), "auto" | "split"),
-            "ui.layout must be auto or split"
+            matches!(
+                self.ui.layout.as_str(),
+                "auto" | "split" | "columns" | "master-stack" | "single"
+            ),
+            "ui.layout must be auto, columns, master-stack, single or split"
         );
         anyhow::ensure!(
             (20..=100).contains(&self.ui.preview_width),
@@ -221,6 +259,12 @@ impl Config {
         anyhow::ensure!(
             self.ui.show_tasks || self.ui.show_preview,
             "Enable at least one of ui.show_tasks or ui.show_preview"
+        );
+        anyhow::ensure!(
+            self.ui.sidebar_percent <= 45
+                && self.ui.inspector_percent <= 50
+                && (20..=70).contains(&self.ui.stack_percent),
+            "Invalid pane percentages (sidebar 0–45, inspector 0–50, stack 20–70)"
         );
         // Validate UI settings
         if self.ui.sidebar_width < SIDEBAR_MIN_WIDTH || self.ui.sidebar_width > SIDEBAR_MAX_WIDTH {
@@ -369,5 +413,50 @@ impl Keybindings {
             return Some(canonical);
         }
         (!BINDINGS.iter().any(|&(_, c)| c == input)).then_some(input)
+    }
+}
+
+/// Only these settings may be saved interactively. Never serialize over config.toml.
+#[derive(Serialize, Deserialize)]
+struct WorkspaceSettings {
+    layout: String,
+    sidebar_visible: bool,
+    show_preview: bool,
+    sidebar_width: u16,
+    preview_width: u16,
+    sidebar_percent: u16,
+    inspector_percent: u16,
+    stack_percent: u16,
+}
+impl WorkspaceSettings {
+    fn apply(self, ui: &mut UiConfig) {
+        ui.layout = self.layout;
+        ui.sidebar_visible = self.sidebar_visible;
+        ui.show_preview = self.show_preview;
+        ui.sidebar_width = self.sidebar_width;
+        ui.preview_width = self.preview_width;
+        ui.sidebar_percent = self.sidebar_percent;
+        ui.inspector_percent = self.inspector_percent;
+        ui.stack_percent = self.stack_percent;
+    }
+}
+impl UiConfig {
+    pub(crate) fn save_workspace(&self) -> Result<()> {
+        let settings = WorkspaceSettings {
+            layout: self.layout.clone(),
+            sidebar_visible: self.sidebar_visible,
+            show_preview: self.show_preview,
+            sidebar_width: self.sidebar_width,
+            preview_width: self.preview_width,
+            sidebar_percent: self.sidebar_percent,
+            inspector_percent: self.inspector_percent,
+            stack_percent: self.stack_percent,
+        };
+        let dir = Config::get_xdg_config_dir()?;
+        std::fs::create_dir_all(&dir)?;
+        let temp = dir.join(format!("workspace-{}.tmp", uuid::Uuid::new_v4()));
+        std::fs::write(&temp, toml::to_string(&settings)?)?;
+        std::fs::rename(temp, dir.join("workspace.toml"))?;
+        Ok(())
     }
 }

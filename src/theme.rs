@@ -62,7 +62,7 @@ pub struct Theme {
     /// Background color of the currently-highlighted row in the task list.
     #[serde(with = "color_serde")]
     pub selection_bg: Color,
-    /// Background color painted behind the whole UI. Defaults to `Color::Reset`, which
+    /// Background color painted behind the whole UI. Use `Color::Reset`, which
     /// keeps the terminal's own background; set it to override the terminal theme entirely.
     #[serde(with = "color_serde")]
     pub background: Color,
@@ -70,6 +70,28 @@ pub struct Theme {
 
 impl Default for Theme {
     fn default() -> Self {
+        Self {
+            accent: Color::Rgb(121, 191, 255),
+            success: Color::Rgb(131, 201, 164),
+            danger: Color::Rgb(239, 133, 139),
+            warning: Color::Rgb(232, 189, 120),
+            info: Color::Rgb(128, 201, 197),
+            info_dialog: Color::Rgb(121, 191, 255),
+            project_accent: Color::Rgb(128, 201, 197),
+            project_tag: Color::Rgb(121, 191, 255),
+            due_date: Color::Rgb(232, 189, 120),
+            label: Color::Rgb(131, 201, 164),
+            text: Color::Rgb(231, 237, 245),
+            text_muted: Color::Rgb(165, 177, 192),
+            border: Color::Rgb(96, 118, 141),
+            border_dim: Color::Rgb(82, 100, 121),
+            selection_bg: Color::Rgb(48, 80, 112),
+            background: Color::Rgb(16, 23, 32),
+        }
+    }
+}
+impl Theme {
+    pub fn ansi() -> Self {
         Self {
             accent: Color::Yellow,
             success: Color::Green,
@@ -249,5 +271,30 @@ mod color_serde {
     {
         let s = String::deserialize(deserializer)?;
         Color::from_str(&s).map_err(|_| D::Error::custom(format!("invalid color: '{s}'")))
+    }
+}
+
+impl Theme {
+    pub(crate) fn pane_title(&self, focused: bool) -> ratatui::style::Style {
+        use ratatui::style::{Modifier, Style};
+        if focused {
+            Style::default()
+                .fg(if self.background == Color::Reset {
+                    Color::Black
+                } else {
+                    self.background
+                })
+                .bg(self.accent)
+                .add_modifier(Modifier::BOLD)
+        } else {
+            Style::default().fg(self.text).bg(self.border_dim)
+        }
+    }
+    pub(crate) fn pane_surface(&self, focused: bool) -> Color {
+        if focused && self.background == Color::Rgb(16, 23, 32) {
+            Color::Rgb(23, 34, 47)
+        } else {
+            self.background
+        }
     }
 }

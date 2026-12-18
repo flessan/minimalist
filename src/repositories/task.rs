@@ -146,14 +146,4 @@ impl TaskRepository {
         use sea_orm::ActiveModelTrait;
         Ok(task.update(conn).await?)
     }
-
-    /// Delete a task from the database.
-    pub async fn delete<C>(conn: &C, task: task::Model) -> Result<()>
-    where
-        C: ConnectionTrait,
-    {
-        use sea_orm::ModelTrait;
-        task.delete(conn).await?;
-        Ok(())
-    }
 }

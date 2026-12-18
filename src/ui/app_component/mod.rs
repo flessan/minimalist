@@ -352,7 +352,12 @@ impl AppComponent {
 impl AppComponent {
     /// Calculate sidebar width based on configured columns
     fn calculate_sidebar_width(&self, screen_width: u16) -> u16 {
-        let sidebar_columns = self.config.ui.sidebar_width;
+        let ui = &self.config.ui;
+        let sidebar_columns = if ui.sidebar_percent == 0 {
+            ui.sidebar_width
+        } else {
+            panels::percent(screen_width, ui.sidebar_percent).clamp(15, 50)
+        };
         let max_sidebar_width = screen_width.saturating_sub(MAIN_AREA_MIN_WIDTH);
         sidebar_columns.min(max_sidebar_width)
     }
