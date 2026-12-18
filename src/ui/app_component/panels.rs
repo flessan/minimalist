@@ -79,7 +79,8 @@ impl AppComponent {
                 self.workspace.menu = Some(0);
                 Action::None
             }
-            Key::Char('v') => {
+            Key::Char('u') => self.undo.map_or(Action::None, Action::RestoreTask),
+            Key::Enter | Key::Char('v') => {
                 self.workspace.detail = !self.workspace.detail;
                 self.workspace.focus = if self.workspace.detail {
                     Pane::Preview
@@ -249,7 +250,12 @@ impl AppComponent {
             if right && self.task_list.task_at(mouse, ws.tasks).is_none() {
                 return Action::None;
             }
-            self.task_list.handle_mouse(mouse, ws.tasks)
+            let selected = self.task_list.handle_mouse(mouse, ws.tasks);
+            if right {
+                Action::None
+            } else {
+                selected
+            }
         } else if ws.preview.contains(point) {
             if click {
                 ws.focus = Pane::Preview;
@@ -409,7 +415,9 @@ impl AppComponent {
             f.render_widget(p.scroll((self.workspace.offset, 0)), preview);
         }
         if status {
-            let (label, color) = if self.is_syncing() {
+            let (label, color) = if !self.task_list.pending.is_empty() {
+                ("Saving…", theme.info)
+            } else if self.is_syncing() {
                 ("Syncing", theme.warning)
             } else if self.state.loading {
                 ("Loading", theme.warning)

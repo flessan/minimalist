@@ -53,6 +53,7 @@ pub struct AppComponent {
     toast: Option<Toast>,
 
     sidebar_visible: bool,
+    undo: Option<Uuid>,
     workspace: panels::Workspace,
 }
 
@@ -87,6 +88,7 @@ impl AppComponent {
             task_manager,
             background_action_rx,
             sidebar_visible: config.ui.sidebar_visible,
+            undo: None,
             config,
             should_quit: false,
             connection_failed: false,
@@ -221,6 +223,16 @@ impl AppComponent {
                 "Offline: restart without --debug to make changes",
                 &self.config.theme,
             ));
+            return;
+        }
+        if let Operation::CompleteTask(id) | Operation::DeleteTask(id) | Operation::RestoreTask(id) = &operation {
+            let id = *id;
+            let complete = matches!(operation, Operation::CompleteTask(_));
+            if let std::collections::hash_map::Entry::Vacant(slot) = self.task_list.pending.entry(id) {
+                slot.insert(complete);
+                self.task_manager
+                    .spawn_status(self.sync_service.clone(), operation, id, complete);
+            }
             return;
         }
         info!("Background: Spawning task operation '{}'", operation.describe());

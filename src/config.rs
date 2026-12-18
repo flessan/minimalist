@@ -300,6 +300,16 @@ impl Config {
 }
 
 const BINDINGS: &[(&str, char)] = &[
+    ("toggle_done", 'x'),
+    ("undo", 'u'),
+    ("focus_next", ']'),
+    ("focus_previous", '['),
+    ("layout_next", 'z'),
+    ("reset_layout", '0'),
+    ("grow", '+'),
+    ("shrink", '-'),
+    ("toggle_inspector", 'i'),
+    ("save_layout", 'S'),
     ("quit", 'q'),
     ("search", '/'),
     ("create_task", 'a'),

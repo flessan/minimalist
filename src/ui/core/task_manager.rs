@@ -99,6 +99,22 @@ impl TaskManager {
         task_id
     }
 
+    pub fn spawn_status(
+        &mut self,
+        service: SyncService,
+        operation: super::operations::Operation,
+        task: uuid::Uuid,
+        complete: bool,
+    ) {
+        let id = self.next_task_id;
+        self.next_task_id += 1;
+        let tx = self.action_sender.clone();
+        let handle = tokio::spawn(async move {
+            let result = operation.run(service).await.map(|_| ());
+            let _ = tx.send(Action::StatusResult(task, complete, result));
+        });
+        self.insert(id, handle, TaskKind::Operation);
+    }
     pub fn spawn_creation(
         &mut self,
         service: SyncService,
@@ -159,7 +175,7 @@ impl TaskManager {
 
         let handle = tokio::spawn(async move {
             // Serialize read + enqueue against mutations so stale data cannot follow success.
-            let _guard = sync_service.snapshot_guard.lock().await;
+            let _guard = sync_service.cache_guard.lock().await;
             match (
                 sync_service.get_projects().await,
                 sync_service.get_labels().await,
@@ -213,6 +229,7 @@ impl TaskManager {
         let action_sender = self.action_sender.clone();
 
         let handle = tokio::spawn(async move {
+            let _cache = sync_service.cache_guard.lock().await;
             match sync_service.search_tasks(&query).await {
                 Ok(results) => {
                     let _ = action_sender.send(Action::SearchResultsLoaded { query, results });

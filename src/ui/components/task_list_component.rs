@@ -39,6 +39,7 @@ use uuid::Uuid;
 /// provides appropriate headers and visual indicators.
 pub struct TaskListComponent {
     pub offline: bool,
+    pub(crate) pending: std::collections::HashMap<Uuid, bool>,
     pub keys: crate::config::Keybindings,
     children: std::collections::HashMap<Uuid, Vec<usize>>,
     selectable: Vec<usize>,
@@ -68,6 +69,7 @@ impl TaskListComponent {
     pub fn new() -> Self {
         Self {
             offline: false,
+            pending: Default::default(),
             keys: Default::default(),
             children: Default::default(),
             selectable: Vec::new(),
@@ -476,6 +478,13 @@ impl TaskListComponent {
                 if let Some(index) = self.task_at(mouse, area) {
                     self.selected_index = index;
                     self.update_list_state();
+                    if let TaskListItemType::Task(row) = &self.items[self.selectable[index]] {
+                        let start = area.x + 2 + 2 * row.depth as u16;
+                        let width = if self.display_config.plain_icons { 3 } else { 1 };
+                        if (start..start + width).contains(&mouse.column) {
+                            return Action::CompleteTask(row.task.uuid);
+                        }
+                    }
                 }
                 Action::None
             }
@@ -541,7 +550,7 @@ impl Component for TaskListComponent {
                 self.next_task();
                 Action::None
             }
-            KeyCode::Enter | KeyCode::Char(' ') => {
+            KeyCode::Char('x' | ' ') => {
                 if let Some(task) = self.get_selected_task() {
                     // Smart toggle: restore if deleted/completed, otherwise complete
                     if task.is_deleted || task.is_completed {
@@ -623,13 +632,25 @@ impl Component for TaskListComponent {
             List::new(vec![RatatuiListItem::new(empty_message)])
         } else {
             List::new(
-                self.items
-                    .iter()
-                    .skip(self.list_state.offset())
-                    .take(height)
-                    .map(|item| item.render(false, &self.display_config, &self.theme)),
+                self.items.iter().skip(self.list_state.offset()).take(height).map(|item| {
+                    if let TaskListItemType::Task(row) = item {
+                        if self.pending.get(&row.task.uuid) == Some(&true) {
+                            let mut checked = row.clone();
+                            checked.task.is_completed = true;
+                            return TaskListItemType::Task(checked).render(false, &self.display_config, &self.theme);
+                        }
+                    }
+                    item.render(false, &self.display_config, &self.theme)
+                }),
             )
-            .highlight_style(Style::default().bg(self.theme.selection_bg).add_modifier(Modifier::BOLD))
+            .highlight_symbol(if self.display_config.plain_icons { ">" } else { "▌" })
+            .highlight_spacing(ratatui::widgets::HighlightSpacing::Always)
+            .highlight_style(
+                Style::default()
+                    .fg(self.theme.text)
+                    .bg(self.theme.selection_bg)
+                    .add_modifier(Modifier::BOLD),
+            )
         }
         .block(
             Block::default()

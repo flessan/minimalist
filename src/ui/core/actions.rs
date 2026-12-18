@@ -31,6 +31,7 @@ pub enum LoadKind {
 
 #[derive(Debug, Clone)]
 pub enum Action {
+    StatusResult(uuid::Uuid, bool, Result<(), String>),
     // Navigation
     NavigateToSidebar(SidebarSelection),
 

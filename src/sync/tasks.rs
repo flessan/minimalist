@@ -170,6 +170,7 @@ impl SyncService {
             labels,
         };
         let created = self.get_backend().await?.create_task(task_args).await?;
+        let _cache = self.cache_guard.lock().await;
         // Use the same transactional upsert and junction-table logic as full sync.
         let cached = async {
             let storage = self.storage.lock().await;
@@ -326,6 +327,7 @@ impl SyncService {
         self.commit_status(model).await
     }
     async fn commit_status(&self, model: task::ActiveModel) -> Result<()> {
+        let _cache = self.cache_guard.lock().await;
         async {
             let storage = self.storage.lock().await;
             let txn = storage.conn.begin().await?;

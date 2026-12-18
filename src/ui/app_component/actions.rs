@@ -187,17 +187,28 @@ impl AppComponent {
                 Action::None
             }
             Action::CompleteTask(task) => {
-                // Kept from before the operations rework: a task storage does not know about
-                // is not sent. See the note in the PR about that silently doing nothing.
-                let existing = self.sync_service.get_task_by_id(&task).await;
-                match existing {
-                    Ok(Some(found)) => {
-                        info!("Task: Completing ID {} '{}'", task, found.content);
-                        // The backend completes subtasks along with their parent.
-                        self.spawn(Operation::CompleteTask(task));
+                self.spawn(Operation::CompleteTask(task));
+                Action::None
+            }
+            Action::StatusResult(id, complete, result) => {
+                self.task_list.pending.remove(&id);
+                match result {
+                    Ok(()) => {
+                        let message = if complete {
+                            self.undo = Some(id);
+                            format!("Completed · {} Undo", self.config.keybindings.key('u'))
+                        } else {
+                            if self.undo == Some(id) {
+                                self.undo = None;
+                            }
+                            "Changes saved".into()
+                        };
+                        self.toast = Some(Toast::success(&message, &self.config.theme));
+                        self.schedule_data_load(LoadKind::Background);
                     }
-                    Ok(None) => info!("Task: Cannot complete, task {} not found", task),
-                    Err(e) => info!("Task: Cannot complete task {}: {}", task, e),
+                    Err(message) => {
+                        self.toast = Some(Toast::error(&message, &self.config.theme));
+                    }
                 }
                 Action::None
             }

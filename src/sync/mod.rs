@@ -74,6 +74,7 @@ pub struct SyncService {
     sync_in_progress: Arc<Mutex<bool>>,
     // An older in-flight snapshot must not delete a newly created local row.
     pub(crate) snapshot_guard: Arc<Mutex<()>>,
+    pub(crate) cache_guard: Arc<Mutex<()>>,
     debug_mode: bool,
 }
 
@@ -103,6 +104,7 @@ impl SyncService {
             storage,
             sync_in_progress: Arc::new(Mutex::new(false)),
             snapshot_guard: Arc::new(Mutex::new(())),
+            cache_guard: Default::default(),
             debug_mode: false,
         }
     }
@@ -152,6 +154,7 @@ impl SyncService {
             storage,
             sync_in_progress: Arc::new(Mutex::new(false)),
             snapshot_guard: Arc::new(Mutex::new(())),
+            cache_guard: Default::default(),
             debug_mode,
         })
     }
@@ -280,6 +283,7 @@ impl SyncService {
 
         // Store in local database
         {
+            let _cache = self.cache_guard.lock().await;
             let storage = self.storage.lock().await;
             info!("💾 Storing data in local database...");
 
