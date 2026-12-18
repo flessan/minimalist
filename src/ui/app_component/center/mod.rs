@@ -247,6 +247,11 @@ impl AppComponent {
         self.center.layer.offset = 0;
         match job {
             Job::Remote(req) => self.center.issue(self.sync_service.clone(), req),
+            Job::Disconnect
+                if self.active_sync_task.is_some() || self.task_manager.is_writing() || self.center.account.writing =>
+            {
+                self.center.note = "Wait for the active sync or write to finish".into()
+            }
             Job::Disconnect => {
                 self.sync_service.disconnect();
                 self.center.account = Account::default();

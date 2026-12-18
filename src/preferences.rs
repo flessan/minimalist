@@ -204,6 +204,9 @@ mod tests {
         let mut cfg = Config::default();
         cfg.store(&path).unwrap();
         assert_eq!(Config::read_preferences(&path).unwrap().theme, cfg.theme);
+        cfg.ui.sidebar_width = 34;
+        cfg.store(&path).unwrap();
+        assert_eq!(Config::read_preferences(&path).unwrap().ui.sidebar_width, 34);
         cfg.preferences.shortcuts.insert("Menu".into(), "O".into());
         assert!(cfg.store(&path).is_err());
         fs::write(&path, "invalid").unwrap();

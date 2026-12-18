@@ -54,6 +54,17 @@ def exercise(root):
         return [''.join(screen.buffer[y][x].data or ' ' for x in range(width))
                 for y in range(height)]
 
+    def workspace(rows):
+        # Both the task title and footer can survive behind a modal.
+        text = '\n'.join(rows)
+        overlays = ('Esc · Cancel', 'Enter · Save', ' × ', 'OSGA', 'S Settings', 'Settings /', 'Ctrl+U')
+        if 'Tasks' in rows[0] and 'Tab panels' in rows[-1] and not any(m in text for m in overlays):
+            return text
+        return ''
+
+    def close():
+        send(b'\x1b', 'Tasks', workspace)
+
     def send(data, expected, region=lambda rows: '\n'.join(rows)):
         if data:
             os.write(master, data)
@@ -162,21 +173,25 @@ def exercise(root):
         assert json.loads(prefs.read_text())['theme']['accent'].lower() == '#11bbdd'
         send(click('Workspace'), '31 columns')
         send(click('sidebar width'), '32 columns')
-        send(b'\x1b', 'Tasks')
+        close()
         send(b',', 'Disconnect Todoist')
-        send(b'\x1b', 'Tasks')
+        close()
         send(b'O', 'S Settings')
-        send(b'\x1b', 'Tab panels')
-        send(b'OQ', 'Tab panels')
+        send(b'\x1b', 'Tab panels', workspace)
+        send(b'OQ', 'Tab panels', workspace)
         send(b'O', 'S Settings')
         send(None, 'Tab panels', lambda rows: rows[-1] if 'S Settings' not in rows[-1] else '')  # timeout without another input event
         assert json.loads(prefs.read_text())['keybindings']['create_task'] == 'n'
-        send(b'nOSGA', 'OSGA', form)
-        send(b'\x1b', 'Tasks')
+        before = form(rows_now())
+        send(b'n', 'Enter · Save')
+        send(b'OSGA', 'OSGA', form)
+        assert 'Esc · Cancel' in ''.join(rows_now())
+        send(b'\x1b', 'Tasks', lambda rows: workspace(rows) if form(rows) == before else '')
         send(b'OP', 'ada@example.org')
-        send(b'\x1b', 'Tasks')
+        assert all(s in ''.join(rows_now()) for s in ('Profile', 'Ada Example', 'Demo team'))
+        close()
         send(b'GA', 'Statistics unavailable')
-        send(b'\x1b', 'Tasks')
+        close()
         send(b'OW', 'Invite by email')
         send(click('Pin in menu'), 'Pinned in account menu')
         send(click('Invite by email'), 'Invite 42')
@@ -187,11 +202,13 @@ def exercise(root):
         send(click('Create team'), 'Team name')
         send(b'Example\r', 'Create team Example on Todoist?')
         send(b'\r', 'Team created')
-        send(b'\x1b', 'Tasks')
+        close()
         send(b'\x10', 'Plain text')
+        send(click('Plain text'), 'Saved ')
+        assert 'Task' in next(root.rglob('tasks-*.txt')).read_text()
         send(click('Markdown'), 'Saved ')
         assert 'Task' in next(root.rglob('tasks-*.md')).read_text()
-        send(b'\x1b', 'Tasks')
+        close()
         send(b'OI', 'Ask ChatGPT')
         send(click('Ask ChatGPT'), 'Help me plan')
         assert not (root / 'opened').exists() and not (root / 'copied').exists()
@@ -209,29 +226,47 @@ def exercise(root):
         send(click('Save link'), 'Edit Example')
         send(click('Example'), 'Sent to default browser')
         assert (root / 'opened').read_text() == 'https://example.org/?a=1&b=2'
-        send(b'\x1b', 'Tasks')
+        close()
         send(b'OS', 'Settings / Appearance')
+        for category, control in [('Panels', 'preview description'), ('Task behavior', 'Search titles only'),
+                                  ('Synchronization', 'Automatic sync'), ('Integrations', 'Edit Example'),
+                                  ('Account', 'ada@example.org'), ('About', 'Support URL')]:
+            send(click(category), 'Settings / ' + category)
+            send(None, control)
         send(click('Keyboard & Mouse'), 'O S')
+        prior = prefs.read_bytes()
         send(click('O S'), 'Ctrl+U')
         send(b'\x15O P\r', 'Conflicting shortcut')
+        assert prefs.read_bytes() == prior
         send(b'\x15O K\r', 'Saved · preferences.json')
         assert original == config.read_bytes()
         assert saved == (config.parent / 'workspace.toml').read_text()
-        send(b'\x1b', 'Tasks')
+        close()
         os.write(master, b'q')
         assert proc.wait(timeout=6) == 0
         screen = pyte.Screen(width, height)
         stream = pyte.ByteStream(screen)
         proc = subprocess.Popen(proc.args, env=env, stdin=slave, stdout=slave, stderr=slave)
         send(None, 'urgent')
+        send(None, 'Todoist', status)
+        send(b'OY', 'Synced')
         send(b'OK', 'Settings / Appearance')
         assert '#11bbdd' in ''.join(rows_now()).lower()
         send(click('Back up preferences'), 'Backup:')
-        assert len(list(config.parent.glob('preferences-*.json'))) == 1
+        backup, = config.parent.glob('preferences-*.json')
+        assert json.loads(backup.read_text()) == json.loads(prefs.read_text())
+        assert 'example.org/?a=1' in backup.read_text()
         send(click('Reset all'), 'Reset all local preferences')
+        assert prefs.read_bytes() == backup.read_bytes()
         send(b'\r', 'Saved · preferences.json')
         assert json.loads(prefs.read_text())['preferences']['shortcuts']['Settings'] == 'O S'
-        send(b'\x1b', 'Tasks')
+        close()
+        send(b',', 'Disconnect Todoist')
+        send(click('Disconnect Todoist'), 'Disconnect this session?')
+        send(b'\r', 'Disconnected for this session')
+        send(b'OP', 'Offline')
+        assert 'ada@example.org' not in ''.join(rows_now())
+        close()
         os.write(master, b'q')
         assert proc.wait(timeout=6) == 0
     except Exception as error:

@@ -19,9 +19,22 @@ pub struct Profile {
 }
 #[derive(Deserialize)]
 pub struct Team {
+    #[serde(deserialize_with = "workspace_id")]
     pub id: Value,
     pub name: String,
     pub role: Option<String>,
+}
+fn workspace_id<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Value, D::Error> {
+    let id = Value::deserialize(d)?;
+    if id.is_u64()
+        || id
+            .as_str()
+            .is_some_and(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b)))
+    {
+        Ok(id)
+    } else {
+        Err(serde::de::Error::custom("invalid workspace ID"))
+    }
 }
 impl Team {
     pub fn key(&self) -> String {
@@ -141,7 +154,22 @@ async fn call(base: &str, token: &str, request: Request) -> Result<Response, Str
     let bad = "Unexpected Todoist response; verify before retrying";
     let value: Value = res.json().await.map_err(|_| bad)?;
     Ok(match request {
-        Request::Profile => Response::Profile(serde_json::from_value(value).map_err(|_| bad)?),
+        Request::Profile => {
+            let mut p: Profile = serde_json::from_value(value.clone()).map_err(|_| bad)?;
+            p.avatar_big = ["avatar_big", "avatar_s640", "avatar_medium", "avatar_small"]
+                .iter()
+                .filter_map(|k| value[*k].as_str())
+                .find(|u| crate::preferences::web_url(u).is_ok())
+                .map(str::to_owned);
+            Response::Profile(p)
+        }
+        Request::Stats
+            if !["completed_count", "days_items", "week_items", "goals"]
+                .iter()
+                .any(|k| value.get(*k).is_some()) =>
+        {
+            return Err(bad.into())
+        }
         Request::Stats => Response::Stats(serde_json::from_value(value).map_err(|_| bad)?),
         Request::Teams => Response::Teams(serde_json::from_value(value).map_err(|_| bad)?),
         Request::Create(_) => {
@@ -187,7 +215,7 @@ mod tests {
     #[tokio::test]
     async fn v1_contract() {
         assert!(
-            matches!(mock(Request::Profile,"GET /api/v1/user ",200,json!({"full_name":"Ada"})).await,Ok(Response::Profile(p)) if p.full_name=="Ada")
+            matches!(mock(Request::Profile,"GET /api/v1/user ",200,json!({"id":"123","full_name":"Ada","email":"ada@example.org","avatar_big":null,"avatar_medium":"https://example.org/a"})).await,Ok(Response::Profile(p)) if p.full_name=="Ada"&&p.avatar_big.as_deref()==Some("https://example.org/a"))
         );
         assert!(
             matches!(mock(Request::Stats,"GET /api/v1/tasks/completed/stats ",200,json!({"completed_count":9,"goals":{"daily_goal":5}})).await,Ok(Response::Stats(s)) if s.completed_count==Some(9)&&s.goals.daily_goal==Some(5))
@@ -201,7 +229,37 @@ mod tests {
         assert_eq!(stats.today().unwrap().items[0].completed, 2);
         assert_eq!(stats.week(), Some(7));
         assert_eq!(stats.completed_count, None);
-        let team = json!({"name":"Design","id":4,"role":"ADMIN"});
+        let team = json!({"name":"Design","id":4,"role":"ADMIN","plan":"BUSINESS","invite_code":null,"is_link_sharing_enabled":false,"is_guest_allowed":true});
+        for status in [401, 429, 503] {
+            let Err(msg) = mock(
+                Request::Teams,
+                "GET /api/v1/workspaces ",
+                status,
+                json!({"error":"private-detail"}),
+            )
+            .await
+            else {
+                panic!("accepted error")
+            };
+            assert!(!msg.contains("private-detail") && !msg.contains("fixture"));
+        }
+        assert!(mock(
+            Request::Teams,
+            "GET /api/v1/workspaces ",
+            200,
+            json!([{"id":null,"name":"bad"}])
+        )
+        .await
+        .is_err());
+        assert!(mock(
+            Request::Stats,
+            "GET /api/v1/tasks/completed/stats ",
+            200,
+            json!({"unexpected":1})
+        )
+        .await
+        .is_err());
+        assert!(call("http://127.0.0.1:0/api/v1", "fixture", Request::Profile).await.is_err());
         assert!(
             matches!(mock(Request::Teams,"GET /api/v1/workspaces ",200,json!([team])).await,Ok(Response::Teams(t)) if t[0].key()=="4")
         );
@@ -211,6 +269,14 @@ mod tests {
         ));
         let invite = Request::Invite("4".into(), "a@example.org".into());
         let path = "POST /api/v1/workspaces/4/users/invite ";
+        assert!(mock(
+            invite.clone(),
+            path,
+            200,
+            json!({"invited_emails":["other@example.org"]})
+        )
+        .await
+        .is_err());
         assert!(matches!(mock(invite.clone(),path,403,json!({})).await,Err(e) if e.contains("403")));
         assert!(matches!(
             mock(invite, path, 200, json!({"invited_emails":["a@example.org"]})).await,

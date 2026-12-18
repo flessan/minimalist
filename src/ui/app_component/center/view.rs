@@ -214,7 +214,7 @@ impl AppComponent {
                 for t in &c.account.teams {
                     rows.push(Row::new(
                         format!(
-                            "{} · {} · Pin in menu",
+                            "{} · {} · Pin in menu (session only)",
                             t.name,
                             t.role.as_deref().unwrap_or("Role unavailable")
                         ),

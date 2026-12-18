@@ -8,6 +8,11 @@ pub(super) const MCP: &str = "https://ai.todoist.net/mcp";
 pub(super) const CHAT: &str = "https://chatgpt.com/";
 fn command(program: &str) -> Command {
     let mut c = Command::new(program);
+    for name in std::env::vars_os().map(|(k, _)| k) {
+        if name.to_string_lossy().to_ascii_uppercase().ends_with("TOKEN") {
+            c.env_remove(name);
+        }
+    }
     c.env_remove("TODOIST_API_TOKEN")
         .stdin(Stdio::null())
         .stdout(Stdio::null())

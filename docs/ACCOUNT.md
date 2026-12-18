@@ -51,3 +51,14 @@ Use Integrations → Add browser link. Edit a link to enable, reorder, rename or
 The [official Todoist MCP server](https://github.com/Doist/todoist-ai) is `https://ai.todoist.net/mcp`. The helper copies only that endpoint. Configure a connector in a compatible client and complete its separate OAuth flow. Opening ChatGPT does not connect an account.
 
 Export writes the current active view to a new `.txt` or `.md` file under Documents/Minimalist (home fallback). Printing uses `lp` via stdin after confirmation. No browser, clipboard or printer is required for ordinary task use.
+
+## Manual release checks (not automated desktop results)
+
+Use a disposable test account and isolated XDG directories on CachyOS under Hyprland. Repeat in Foot and Kitty separately, starting `minimalist` in the foreground. Do not put credentials on the command line.
+
+- Check Tab, Shift+Tab, arrows, Esc and literal OSGA in a new task. Close without saving. Exercise each account shortcut, prefix cancellation and timeout.
+- Click the profile, scroll menus, drag splits, resize the terminal and change theme and HEX colors. Check sidebar, preview, tasks and dialogs, then restart and verify settings.
+- Compare profile, totals and goal with Todoist. Check guest permissions, cancel invitations and creation, disconnect and restart. Confirm offline tasks and credentials survive.
+- Test wl-copy with non-sensitive fixture text. Cancel ChatGPT first; confirm only the fixed home page opens after approval. Verify MCP clipboard and default browser, including missing helper errors.
+- Compare text and Markdown exports. With a test printer check `lpstat -d`, cancel once, then approve a single job and verify the queue. Check error feedback without a configured destination.
+- Quit and check cursor, echo, mouse selection and alternate screen restoration. Check compositor shortcuts separately; do not change Hyprland configuration automatically.
