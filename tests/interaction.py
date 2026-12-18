@@ -126,6 +126,7 @@ def exercise(root):
         send(b'z', 'master-stack', status)
         send(None, 'Details', lambda rows: rows[17])
         send(mouse(60, 17) + mouse(60, 14, 32), 'Details', lambda rows: rows[14])
+        send(mouse(50, 0), '┏', lambda rows: rows[0][31:32])
         send(b'S', 'Saved workspace.toml', status)
         assert config.read_bytes() == original
         saved = (config.parent / 'workspace.toml').read_text()
@@ -133,6 +134,15 @@ def exercise(root):
         send(b'z', 'single', status)
         send(b'\t', 'Details', lambda rows: rows[0][:12])
         send(b'\t', 'Minimalist', lambda rows: rows[0][:15])
+        os.write(master, b'q')
+        assert proc.wait(timeout=6) == 0
+        # A fresh process must restore both divider positions without rewriting config.
+        screen = pyte.Screen(width, height)
+        stream = pyte.ByteStream(screen)
+        proc = subprocess.Popen(proc.args, env=env, stdin=slave, stdout=slave, stderr=slave)
+        send(None, 'urgent')
+        send(None, 'Details', lambda rows: rows[14][31:45])
+        send(None, 'Tasks', lambda rows: rows[0][31:45])
         os.write(master, b'q')
         assert proc.wait(timeout=6) == 0
     except Exception as error:

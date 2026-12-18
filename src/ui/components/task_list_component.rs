@@ -648,7 +648,11 @@ impl Component for TaskListComponent {
             .highlight_style(
                 Style::default()
                     .fg(self.theme.text)
-                    .bg(self.theme.selection_bg)
+                    .bg(if self.focused {
+                        self.theme.selection_bg
+                    } else {
+                        self.theme.border_dim
+                    })
                     .add_modifier(Modifier::BOLD),
             )
         }

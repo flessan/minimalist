@@ -434,7 +434,11 @@ impl Component for SidebarComponent {
                         self.theme.border
                     })),
             )
-            .highlight_style(Style::default().bg(self.theme.selection_bg))
+            .highlight_style(Style::default().bg(if self.focused {
+                self.theme.selection_bg
+            } else {
+                self.theme.border_dim
+            }))
             .style(Style::default().fg(self.theme.text));
 
         f.render_stateful_widget(list, list_area, &mut self.list_state);

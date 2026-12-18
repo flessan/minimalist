@@ -112,7 +112,11 @@ Cache ada di `${XDG_DATA_HOME:-~/.local/share}/minimalist/minimalist.db` (mode `
 
 Setelah tersimpan, konfirmasi menampilkan tujuan dan task baru dipilih. Jika kamu mengubah tanggal atau project sehingga keluar dari filter asal, tampilan mengikuti tujuan baru, kecuali jika kamu sudah pindah tampilan saat request berlangsung. Jangan mengulang submit jika muncul pesan bahwa task tersimpan di server tetapi cache gagal diperbarui; gunakan sync dahulu.
 
-**Panel** — pada terminal lebar, panel Details memperlihatkan isi dan metadata task, termasuk subtugas yang tidak masuk filter. Pada terminal sempit panel ini disembunyikan otomatis; gunakan `v` untuk membaca detail penuh. Tab / Shift+Tab atau ← / → berpindah panel. Klik untuk fokus, gunakan roda mouse di atas panel terkait. Klik kanan atau `m` membuka menu aksi. Klik hasil pencarian untuk menuju task di project-nya. Baris bawah berisi status dan shortcut kontekstual.
+**Workspace** — `master-stack` menaruh navigasi di kiri, dengan daftar task di atas detail. Tekan `z` untuk berganti antara `master-stack`, `single`, `auto`, dan `columns`. Tab / Shift+Tab atau ← / → memindahkan fokus. Di bawah 60 kolom hanya panel aktif yang terlihat. Seret tepi kanan navigasi atau tepi dalam Details untuk mengubah ukuran. `S` menyimpan layout terpisah di `$XDG_CONFIG_HOME/minimalist/workspace.toml` (biasanya `~/.config/minimalist/workspace.toml`). File ini lebih diutamakan untuk ukuran dan layout. Pindahkan file tersebut jika ingin kembali memakai pengaturan `config.toml`. Tidak ada perubahan otomatis pada konfigurasi Hyprland.
+
+**Tema lama** — jika sebelumnya memakai `--generate-config`, tambahkan `theme_preset = "graphite"` di dalam bagian `[ui]` yang sudah ada. Tidak perlu menghapus `[theme]`. Ubah ke `"custom"` untuk memakai kembali warna sendiri atau `"ansi"` untuk terminal terbatas. Gunakan `icon_mode = "plain"` jika simbol tidak terbaca.
+
+**Daftar aktif** — tanda centang sambil menyimpan belum berarti Todoist sudah menerima perubahan. Setelah berhasil, task hilang dari daftar aktif dan `u` bisa membuka kembali completion terakhir. Delete memerlukan konfirmasi dan tidak punya Undo. Jika muncul pesan bahwa Todoist berhasil tetapi cache gagal diperbarui, sinkronkan dengan `r` sebelum mencoba lagi. Task berulang mengikuti jadwal dari Todoist saat sinkronisasi berikutnya.
 
 | Tombol | Fungsi |
 |---|---|
@@ -121,7 +125,10 @@ Setelah tersimpan, konfirmasi menampilkan tujuan dan task baru dipilih. Jika kam
 | `J/K`, Shift+↓/↑ | Pilih tampilan, label, atau project |
 | `H/L`, `b` | Lipat/buka cabang project, sembunyikan/tampilkan sidebar |
 | `a`, `e`, `d` | Buat, edit, hapus task (dengan konfirmasi untuk penghapusan) |
-| Enter / Space | Selesaikan atau pulihkan task terpilih |
+| Space / `x` / klik checkbox | Selesaikan task. `u` membatalkan completion terakhir dalam sesi ini. |
+| Enter | Perbesar atau tutup detail task. Di sidebar: fokus ke daftar. |
+| `z`, `i`, `b` | Ganti layout, tampilkan/sembunyikan inspector atau sidebar |
+| `+`, `-`, `0`, `S` | Perbesar/perkecil split, reset, simpan workspace |
 | `p`, `t`, `T`, `w`, `W` | Ubah prioritas, jatuh tempo hari ini, besok, Senin, Sabtu |
 | `A`, `E`, `D` | Buat project, edit/hapus project atau label terpilih |
 | Tab / Shift+Tab | Pilih project berikut/sebelumnya di dialog task atau parent saat membuat project |

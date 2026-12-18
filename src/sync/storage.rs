@@ -456,21 +456,6 @@ impl SyncService {
         Ok(())
     }
 
-    /// Look up remote_id from local task UUID (with automatic locking).
-    ///
-    /// # Arguments
-    /// * `task_uuid` - Local task UUID
-    ///
-    /// # Returns
-    /// Remote task ID for remote backend
-    ///
-    /// # Errors
-    /// Returns error if task with given UUID doesn't exist locally
-    pub(super) async fn get_task_remote_id(&self, task_uuid: &Uuid) -> Result<String> {
-        let storage = self.storage.lock().await;
-        TaskRepository::get_remote_id(&storage.conn, task_uuid).await
-    }
-
     /// Look up remote_id from local project UUID (with automatic locking).
     ///
     /// # Arguments
@@ -738,6 +723,7 @@ mod tests {
         let (path, storage, service) = test_service("badge").await;
         let mut child = task("child", "p", Some("parent"));
         child.labels = vec!["urgent".into()];
+        child.due_date = Some(crate::utils::datetime::format_date_with_offset(1));
         let label = crate::backend::BackendLabel {
             remote_id: "label".into(),
             name: "urgent".into(),
@@ -764,6 +750,18 @@ mod tests {
         let links = service.task_links().await.unwrap();
         assert_eq!(links[0].task_uuid, tasks[0].uuid);
         assert_eq!(links[0].label_uuid, labels[0].uuid);
+        assert_eq!(service.child_names().await.unwrap().len(), 1);
+        assert_eq!(service.get_tasks_for_tomorrow().await.unwrap().len(), 1);
+        for deleted in [false, true] {
+            let mut row: task::ActiveModel = tasks[0].clone().into();
+            row.is_completed = ActiveValue::Set(!deleted);
+            row.is_deleted = ActiveValue::Set(deleted);
+            TaskRepository::update(&storage.lock().await.conn, row).await.unwrap();
+            assert!(service.child_names().await.unwrap().is_empty());
+            assert!(service.get_tasks_for_tomorrow().await.unwrap().is_empty());
+            assert!(service.get_tasks_with_label(labels[0].uuid).await.unwrap().is_empty());
+        }
+
         assert_eq!(
             service.get_projects().await.unwrap()[0].color.as_deref(),
             Some("berry_red")

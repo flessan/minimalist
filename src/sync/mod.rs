@@ -71,9 +71,9 @@ pub struct SyncService {
     backend_registry: Arc<crate::backend_registry::BackendRegistry>,
     backend_uuid: Uuid,
     storage: Arc<Mutex<LocalStorage>>,
-    sync_in_progress: Arc<Mutex<bool>>,
+    sync_in_progress: Arc<Mutex<()>>,
     // An older in-flight snapshot must not delete a newly created local row.
-    pub(crate) snapshot_guard: Arc<Mutex<()>>,
+    snapshot_guard: Arc<Mutex<()>>,
     pub(crate) cache_guard: Arc<Mutex<()>>,
     debug_mode: bool,
 }
@@ -102,7 +102,7 @@ impl SyncService {
             backend_registry: Arc::new(crate::backend_registry::BackendRegistry::new(storage.clone())),
             backend_uuid,
             storage,
-            sync_in_progress: Arc::new(Mutex::new(false)),
+            sync_in_progress: Default::default(),
             snapshot_guard: Arc::new(Mutex::new(())),
             cache_guard: Default::default(),
             debug_mode: false,
@@ -152,7 +152,7 @@ impl SyncService {
             backend_registry,
             backend_uuid,
             storage,
-            sync_in_progress: Arc::new(Mutex::new(false)),
+            sync_in_progress: Default::default(),
             snapshot_guard: Arc::new(Mutex::new(())),
             cache_guard: Default::default(),
             debug_mode,
@@ -193,25 +193,11 @@ impl SyncService {
     /// # Errors
     /// Returns `SyncStatus::Error` if any part of the sync process fails
     pub async fn sync(&self) -> Result<SyncStatus> {
-        // Check if sync is already in progress and acquire lock
-        let mut sync_guard = self.sync_in_progress.lock().await;
-        if *sync_guard {
+        // A dropped sync future releases the guard too, unlike a manual busy flag.
+        let Ok(_busy) = self.sync_in_progress.try_lock() else {
             return Ok(SyncStatus::InProgress);
-        }
-        *sync_guard = true;
-
-        // Release the lock before performing sync to avoid holding it during the long operation
-        drop(sync_guard);
-
-        let result = self.perform_sync().await;
-
-        // Release sync lock
-        {
-            let mut sync_guard = self.sync_in_progress.lock().await;
-            *sync_guard = false;
-        }
-
-        result
+        };
+        self.perform_sync().await
     }
 
     /// Internal sync implementation

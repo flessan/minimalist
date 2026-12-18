@@ -211,3 +211,23 @@ fn shortcuts_and_panels_load_independently() {
     assert_eq!(cfg.ui.preview_width, 27);
     assert!(!cfg.ui.show_footer);
 }
+
+#[test]
+fn switching_presets_leaves_explicit_legacy_colors_intact() {
+    use ratatui::style::Color;
+    let path = std::env::temp_dir().join(format!("{}.toml", uuid::Uuid::new_v4()));
+    for (preset, accent) in [
+        ("graphite", Color::Rgb(121, 191, 255)),
+        ("ansi", Color::Yellow),
+        ("custom", Color::Magenta),
+    ] {
+        let content = format!("[ui]\ntheme_preset='{preset}'\n[theme]\naccent='Magenta'\nbackground='Reset'\n");
+        std::fs::write(&path, &content).unwrap();
+        let (cfg, warnings) = Config::load_from_file(&path).unwrap();
+        assert!(warnings.is_empty());
+        assert_eq!(cfg.theme.accent, accent);
+        assert!(Config::generate_default_config(&path).is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), content);
+    }
+    std::fs::remove_file(path).unwrap();
+}

@@ -136,3 +136,52 @@ async fn offline_app_routes_tab_to_the_visible_project_field() {
     db.lock().await.conn.clone().close().await.unwrap();
     std::fs::remove_file(path).unwrap();
 }
+
+#[tokio::test]
+async fn focus_changes_title_surface_and_geometry_at_terminal_breakpoints() {
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    use minimalist::{
+        config::Config,
+        storage::LocalStorage,
+        sync::SyncService,
+        ui::{
+            app_component::AppComponent,
+            core::{Component, EventType},
+        },
+    };
+    use ratatui::{backend::TestBackend, Terminal};
+    use std::sync::Arc;
+    use uuid::Uuid;
+    let path = std::env::temp_dir().join(format!("{}.db", Uuid::new_v4()));
+    let db = Arc::new(tokio::sync::Mutex::new(
+        LocalStorage::new_at(path.clone()).await.unwrap(),
+    ));
+    let service = SyncService::new_for_test(db.clone(), Uuid::nil());
+    let mut config = Config::default();
+    config.ui.layout = "auto".into();
+    config.ui.sidebar_width = 25;
+    let theme = config.theme.clone();
+    let mut app = AppComponent::new(service, config, vec![]);
+    let mut terminal = Terminal::new(TestBackend::new(132, 24)).unwrap();
+    terminal.draw(|frame| app.render(frame, frame.area())).unwrap();
+    let buffer = terminal.backend().buffer();
+    assert_eq!(buffer[(26, 0)].bg, theme.accent);
+    assert_ne!(buffer[(26, 0)].bg, buffer[(1, 0)].bg);
+    assert_ne!(buffer[(28, 15)].bg, buffer[(2, 15)].bg);
+    app.handle_event(EventType::Key(KeyEvent::new(KeyCode::Left, KeyModifiers::NONE)))
+        .await
+        .unwrap();
+    terminal.draw(|frame| app.render(frame, frame.area())).unwrap();
+    assert_eq!(terminal.backend().buffer()[(1, 0)].bg, theme.accent);
+    for (width, tasks) in [(80, true), (42, false)] {
+        let mut term = Terminal::new(TestBackend::new(width, 18)).unwrap();
+        term.draw(|frame| app.render(frame, frame.area())).unwrap();
+        let screen: String = term.backend().buffer().content().iter().map(|cell| cell.symbol()).collect();
+        assert!(screen.contains("Minimalist"));
+        assert_eq!(screen.contains("Tasks"), tasks);
+        assert!(!screen.contains("Details"));
+    }
+    drop(app);
+    db.lock().await.conn.clone().close().await.unwrap();
+    std::fs::remove_file(path).unwrap();
+}

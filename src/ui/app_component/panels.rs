@@ -71,7 +71,7 @@ impl Workspace {
             &[
                 ('v', "Details"),
                 ('e', "Edit"),
-                (' ', "Toggle completion"),
+                ('x', "Complete"),
                 ('p', "Priority"),
                 ('d', "Delete"),
             ]
@@ -210,6 +210,11 @@ impl AppComponent {
                 );
             }
             return result;
+        }
+        if key.kind == crossterm::event::KeyEventKind::Repeat
+            && matches!(key.code,Key::Char(c) if c==' '||c==self.config.keybindings.key('x'))
+        {
+            return Action::None;
         }
         if let Some(i) = self.workspace.menu {
             let n = self.workspace.choices().len();
@@ -369,7 +374,8 @@ impl AppComponent {
             mouse.kind = Mouse::Down(MouseButton::Left);
         }
         let ws = &mut self.workspace;
-        if ws.drag.is_some() && click && !right {
+        if let Some(pane) = ws.drag.filter(|_| click && !right) {
+            ws.focus = pane;
             return Action::None;
         }
         let action = if ws.sidebar.contains(point) {
@@ -708,6 +714,8 @@ impl AppComponent {
         } else {
             &[
                 ('a', "Add"),
+                ('x', "Done"),
+                ('u', "Undo"),
                 ('e', "Edit"),
                 ('m', "Menu"),
                 ('v', "Detail"),

@@ -17,10 +17,13 @@ This document lists all available keyboard shortcuts and TUI controls.
 
 ## Task Management
 
-- **`Space`** or **`Enter`** Toggle the selected task. A pending task is completed, a completed or deleted one is restored.
+- **Space**, **x** or a checkbox click: complete the selected task. **u** reopens the last task completed in this session.
+- **Enter** expands or closes task details. When navigation has focus it returns to the list.
+- **z** cycles layouts, **i** toggles the inspector. **+**/**-** adjust the focused split. **0** resets layout and **S** saves it separately from config.toml.
+- **[** / **]** cycle focus. Alt+Up/Down select master/inspector in master-stack mode.
 - **`a`** Create new task
 - **`e`** Edit selected task
-- **`d`** or **`Delete`** Delete selected task (with confirmation). A deleted task is restored instead.
+- **`d`** or **`Delete`** Delete selected task (with confirmation).
 - **`p`** Cycle task priority
 - **`t`** Set task due date to today
 - **`T`** Set task due date to tomorrow
@@ -79,9 +82,9 @@ This document lists all available keyboard shortcuts and TUI controls.
 
 ### Task Display Features
 Tasks are displayed with:
-- **Status Icons**: ☐ (pending), ☒ (completed), ✗ (deleted)
+- **Status Icons**: ○ (active), ✓ (saving completion)
 - **Priority Flags**: a coloured flag before the content - ⚑ red (P1, urgent), ⚑ orange (P2, high), ⚑ blue (P3, medium), ⚐ white (P4, normal).
 - **Label Badges**: Colored badges showing task labels
 - **Task Content**: Truncated to fit the display width
 - **Completion Visual**: Completed tasks appear dimmed
-- **Interactive**: Press Space or Enter to toggle completion
+- **Interactive**: Click the checkbox to complete, or the title to select

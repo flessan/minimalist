@@ -190,7 +190,9 @@ impl SyncService {
     pub async fn update_task_content(&self, task_uuid: &Uuid, content: &str) -> Result<()> {
         let _guard = self.snapshot_guard.lock().await;
         // Look up the task's remote_id for backend call
-        let remote_id = self.get_task_remote_id(task_uuid).await?;
+        let task = self.get_task_by_id(task_uuid).await?.context("Task missing")?;
+        anyhow::ensure!(!task.is_completed && !task.is_deleted, "Task no longer active");
+        let remote_id = task.remote_id.clone();
 
         // Update task via backend using the UpdateTaskArgs structure
         let task_args = crate::backend::UpdateTaskArgs {
@@ -204,45 +206,35 @@ impl SyncService {
         };
         let _task = self.get_backend().await?.update_task(&remote_id, task_args).await?;
 
-        // Update local storage immediately after successful backend call
-        let storage = self.storage.lock().await;
-
-        if let Some(task) = TaskRepository::get_by_id(&storage.conn, task_uuid).await? {
-            let mut active_model: task::ActiveModel = task.into_active_model();
-            active_model.content = ActiveValue::Set(content.to_string());
-            TaskRepository::update(&storage.conn, active_model).await?;
-        }
-
-        Ok(())
+        let mut active_model = task.into_active_model();
+        active_model.content = ActiveValue::Set(content.to_string());
+        self.commit_task(active_model).await
     }
 
     /// Move a task to another project. The section is cleared: a section belongs
     /// to one project, so it cannot survive the move.
     pub async fn move_task(&self, task_uuid: &Uuid, project_uuid: &Uuid) -> Result<()> {
         let _guard = self.snapshot_guard.lock().await;
-        let remote_id = self.get_task_remote_id(task_uuid).await?;
+        let task = self.get_task_by_id(task_uuid).await?.context("Task missing")?;
+        anyhow::ensure!(!task.is_completed && !task.is_deleted, "Task no longer active");
+        let remote_id = task.remote_id.clone();
         let remote_project_id = self.get_project_remote_id(project_uuid).await?;
 
         self.get_backend().await?.move_task(&remote_id, &remote_project_id).await?;
 
-        // Then update local storage
-        let storage = self.storage.lock().await;
-
-        if let Some(task) = TaskRepository::get_by_id(&storage.conn, task_uuid).await? {
-            let mut active_model: task::ActiveModel = task.into_active_model();
-            active_model.project_uuid = ActiveValue::Set(*project_uuid);
-            active_model.section_uuid = ActiveValue::Set(None);
-            TaskRepository::update(&storage.conn, active_model).await?;
-        }
-
-        Ok(())
+        let mut active_model = task.into_active_model();
+        active_model.project_uuid = ActiveValue::Set(*project_uuid);
+        active_model.section_uuid = ActiveValue::Set(None);
+        self.commit_task(active_model).await
     }
 
     /// Update task due date
     pub async fn update_task_due_date(&self, task_uuid: &Uuid, due_date: Option<&str>) -> Result<()> {
         let _guard = self.snapshot_guard.lock().await;
         // Look up the task's remote_id for backend call
-        let remote_id = self.get_task_remote_id(task_uuid).await?;
+        let task = self.get_task_by_id(task_uuid).await?.context("Task missing")?;
+        anyhow::ensure!(!task.is_completed && !task.is_deleted, "Task no longer active");
+        let remote_id = task.remote_id.clone();
 
         // Update task via backend using the UpdateTaskArgs structure
         let task_args = crate::backend::UpdateTaskArgs {
@@ -256,26 +248,21 @@ impl SyncService {
         };
         let updated = self.get_backend().await?.update_task(&remote_id, task_args).await?;
 
-        // Then update local storage
-        let storage = self.storage.lock().await;
-
-        if let Some(task) = TaskRepository::get_by_id(&storage.conn, task_uuid).await? {
-            let mut active_model: task::ActiveModel = task.into_active_model();
-            // The backend can normalize the date: Todoist drops the time from a date-only
-            // update. Caching its answer keeps the list from rendering a time that is gone.
-            active_model.due_date = ActiveValue::Set(updated.due_date);
-            active_model.due_datetime = ActiveValue::Set(updated.due_datetime);
-            TaskRepository::update(&storage.conn, active_model).await?;
-        }
-
-        Ok(())
+        let mut active_model = task.into_active_model();
+        // The backend can normalize the date: Todoist drops the time from a date-only
+        // update. Caching its answer keeps the list from rendering a time that is gone.
+        active_model.due_date = ActiveValue::Set(updated.due_date);
+        active_model.due_datetime = ActiveValue::Set(updated.due_datetime);
+        self.commit_task(active_model).await
     }
 
     /// Update task priority
     pub async fn update_task_priority(&self, task_uuid: &Uuid, priority: i32) -> Result<()> {
         let _guard = self.snapshot_guard.lock().await;
         // Look up the task's remote_id for backend call
-        let remote_id = self.get_task_remote_id(task_uuid).await?;
+        let task = self.get_task_by_id(task_uuid).await?.context("Task missing")?;
+        anyhow::ensure!(!task.is_completed && !task.is_deleted, "Task no longer active");
+        let remote_id = task.remote_id.clone();
 
         // Update task via backend using the UpdateTaskArgs structure
         let task_args = crate::backend::UpdateTaskArgs {
@@ -289,16 +276,9 @@ impl SyncService {
         };
         let _task = self.get_backend().await?.update_task(&remote_id, task_args).await?;
 
-        // Then update local storage
-        let storage = self.storage.lock().await;
-
-        if let Some(task) = TaskRepository::get_by_id(&storage.conn, task_uuid).await? {
-            let mut active_model: task::ActiveModel = task.into_active_model();
-            active_model.priority = ActiveValue::Set(priority);
-            TaskRepository::update(&storage.conn, active_model).await?;
-        }
-
-        Ok(())
+        let mut active_model = task.into_active_model();
+        active_model.priority = ActiveValue::Set(priority);
+        self.commit_task(active_model).await
     }
 
     pub async fn complete_task(&self, id: &Uuid) -> Result<()> {
@@ -324,9 +304,9 @@ impl SyncService {
         } else {
             model.is_completed = ActiveValue::Set(true);
         }
-        self.commit_status(model).await
+        self.commit_task(model).await
     }
-    async fn commit_status(&self, model: task::ActiveModel) -> Result<()> {
+    async fn commit_task(&self, model: task::ActiveModel) -> Result<()> {
         let _cache = self.cache_guard.lock().await;
         async {
             let storage = self.storage.lock().await;
@@ -402,14 +382,14 @@ impl SyncService {
             let mut model = task.into_active_model();
             model.remote_id = ActiveValue::Set(new_task.remote_id);
             model.is_deleted = ActiveValue::Set(false);
-            self.commit_status(model).await
+            self.commit_task(model).await
         } else {
             anyhow::ensure!(task.is_completed, "Task already active");
             drop(storage);
             self.get_backend().await?.reopen_task(&task.remote_id).await?;
             let mut model = task.into_active_model();
             model.is_completed = ActiveValue::Set(false);
-            self.commit_status(model).await
+            self.commit_task(model).await
         }
     }
 }
