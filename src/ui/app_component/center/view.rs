@@ -259,6 +259,7 @@ impl AppComponent {
                 .filter_map(|(name, s)| s.strip_prefix(&format!("{prefix} ")).map(|next| format!("{next} {name}")))
                 .collect::<Vec<_>>()
                 .join("   ");
+            f.render_widget(Clear, Rect::new(area.x, area.bottom() - 1, area.width, 1));
             f.render_widget(
                 Paragraph::new(format!(" {prefix} · {options}")).style(theme.pane_title(true)),
                 Rect::new(area.x, area.bottom() - 1, area.width, 1),

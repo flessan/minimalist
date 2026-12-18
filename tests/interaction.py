@@ -169,7 +169,8 @@ def exercise(root):
         send(b'\x1b', 'Tab panels')
         send(b'OQ', 'Tab panels')
         send(b'O', 'S Settings')
-        send(None, 'Tab panels')  # timeout without another input event
+        send(None, 'Tab panels', lambda rows: rows[-1] if 'S Settings' not in rows[-1] else '')  # timeout without another input event
+        assert json.loads(prefs.read_text())['keybindings']['create_task'] == 'n'
         send(b'nOSGA', 'OSGA', form)
         send(b'\x1b', 'Tasks')
         send(b'OP', 'ada@example.org')
