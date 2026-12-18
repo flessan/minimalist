@@ -6,7 +6,7 @@ use super::AppComponent;
 use crate::constants::*;
 use crate::sync::SyncStatus;
 use crate::ui::components::toast::Toast;
-use crate::ui::core::actions::Action;
+use crate::ui::core::actions::{Action, DialogType};
 use crate::ui::core::operations::Operation;
 use crate::ui::core::{LoadKind, SidebarSelection};
 use log::info;
@@ -17,10 +17,15 @@ impl AppComponent {
         match action {
             Action::ToggleSidebar => {
                 self.sidebar_visible = !self.sidebar_visible;
+                self.config.ui.sidebar_visible = self.sidebar_visible;
                 Action::None
             }
             Action::Quit => {
                 self.should_quit = true;
+                Action::None
+            }
+            Action::StartSync if self.sync_service.is_debug_mode() => {
+                self.toast = Some(Toast::error("Offline: R reloads the cache", &self.config.theme));
                 Action::None
             }
             Action::StartSync => {
@@ -46,12 +51,16 @@ impl AppComponent {
 
                 match status {
                     SyncStatus::Success => {
+                        self.center.success = Some(chrono::Local::now().format("%Y-%m-%d %H:%M").to_string());
+                        self.connection_failed = false;
                         self.update_data_from_sync(SyncStatus::Success);
                         self.sync_component_data();
                         self.toast = Some(Toast::success(SUCCESS_SYNC_COMPLETED, &self.config.theme));
                         Action::None
                     }
                     SyncStatus::Error { message } => {
+                        self.center.failure = Some(format!("{} · {}", chrono::Local::now().format("%H:%M"), message));
+                        self.connection_failed = true;
                         self.is_initial_sync = false;
                         self.toast = Some(Toast::error(&message, &self.config.theme));
                         Action::None
@@ -60,11 +69,18 @@ impl AppComponent {
                 }
             }
             Action::SyncFailed(error) => {
+                self.center.failure = Some(format!("{} · {}", chrono::Local::now().format("%H:%M"), error));
+                self.connection_failed = true;
                 info!("Sync: Failed with error: {}", error);
                 self.active_sync_task = None;
                 self.state.loading = false;
                 self.is_initial_sync = false; // Reset flag on failure
                 self.toast = Some(Toast::error(&error, &self.config.theme));
+                Action::None
+            }
+            Action::LoadFailed(message) => {
+                self.state.loading = false;
+                self.toast = Some(Toast::error(&message, &self.config.theme));
                 Action::None
             }
             Action::ShowDialog(ref dialog_type) => {
@@ -98,35 +114,105 @@ impl AppComponent {
                 // selection: completing it must not drag them back to `default_project`.
                 self.is_initial_sync = false;
                 self.state.sidebar_selection = selection;
+                self.sidebar.selection = selection;
                 // Reload data for the new selection
                 self.schedule_data_load(LoadKind::User);
                 info!("Navigation: Scheduled data fetch for new selection");
                 Action::None
             }
             // Task operations with background execution
-            Action::CreateTask { content, project_uuid } => {
-                match project_uuid {
-                    Some(uuid) => info!("Task: Creating '{}' in project {}", content, uuid),
-                    None => info!("Task: Creating '{}' in inbox", content),
+            Action::CreateTask {
+                content,
+                project_uuid,
+                origin,
+                due,
+            } => {
+                if self.sync_service.is_debug_mode() {
+                    self.toast = Some(Toast::error("Offline: cannot create tasks", &self.config.theme));
+                    return Action::None;
                 }
-                self.spawn(Operation::CreateTask {
-                    content,
-                    project: project_uuid,
-                });
+                let labels = if let SidebarSelection::Label(id) = origin {
+                    let Some(label) = self.state.labels.iter().find(|l| l.uuid == id) else {
+                        self.toast = Some(Toast::error("Label no longer exists", &self.config.theme));
+                        return Action::None;
+                    };
+                    vec![label.name.clone()]
+                } else {
+                    vec![]
+                };
+                self.task_manager
+                    .spawn_creation(self.sync_service.clone(), content, project_uuid, origin, due, labels);
+                Action::None
+            }
+            Action::Reveal(id, project) => {
+                self.state.sidebar_selection = SidebarSelection::Project(project);
+                self.schedule_data_load(LoadKind::Created(id));
+                Action::None
+            }
+            Action::Created {
+                task,
+                project,
+                origin,
+                due,
+            } => {
+                use crate::utils::datetime;
+                let mut target = self
+                    .state
+                    .projects
+                    .iter()
+                    .find(|p| p.uuid == project)
+                    .map_or_else(|| "Inbox".into(), |p| p.name.clone());
+                let view = match origin {
+                    SidebarSelection::Label(id) => {
+                        if let Some(label) = self.state.labels.iter().find(|l| l.uuid == id) {
+                            target.push_str(&format!(" @{}", label.name));
+                        }
+                        origin
+                    }
+                    SidebarSelection::Project(_) => SidebarSelection::Project(project),
+                    SidebarSelection::Upcoming => origin,
+                    _ if due == Some(datetime::format_today()) => SidebarSelection::Today,
+                    _ if due == Some(datetime::format_date_with_offset(1)) => SidebarSelection::Tomorrow,
+                    _ if due.is_some() => SidebarSelection::Upcoming,
+                    _ => SidebarSelection::Project(project),
+                };
+                if let Some(date) = due.and_then(|s| datetime::parse_date(&s).ok()) {
+                    target.push_str(&format!(" · {}", date.format(&self.config.display.date_format)));
+                }
+                self.toast = Some(Toast::success(&format!("Created in {target}"), &self.config.theme));
+                if self.state.sidebar_selection == origin {
+                    self.is_initial_sync = false;
+                    self.state.sidebar_selection = view;
+                    self.sidebar.selection = view;
+                    self.schedule_data_load(LoadKind::Created(task));
+                } else {
+                    self.schedule_data_load(LoadKind::Background);
+                }
                 Action::None
             }
             Action::CompleteTask(task) => {
-                // Kept from before the operations rework: a task storage does not know about
-                // is not sent. See the note in the PR about that silently doing nothing.
-                let existing = self.sync_service.get_task_by_id(&task).await;
-                match existing {
-                    Ok(Some(found)) => {
-                        info!("Task: Completing ID {} '{}'", task, found.content);
-                        // The backend completes subtasks along with their parent.
-                        self.spawn(Operation::CompleteTask(task));
+                self.spawn(Operation::CompleteTask(task));
+                Action::None
+            }
+            Action::StatusResult(id, complete, result) => {
+                self.task_list.pending.remove(&id);
+                match result {
+                    Ok(()) => {
+                        let message = if complete {
+                            self.undo = Some(id);
+                            format!("Completed · {} Undo", self.config.keybindings.key('u'))
+                        } else {
+                            if self.undo == Some(id) {
+                                self.undo = None;
+                            }
+                            "Changes saved".into()
+                        };
+                        self.toast = Some(Toast::success(&message, &self.config.theme));
+                        self.schedule_data_load(LoadKind::Background);
                     }
-                    Ok(None) => info!("Task: Cannot complete, task {} not found", task),
-                    Err(e) => info!("Task: Cannot complete task {}: {}", task, e),
+                    Err(message) => {
+                        self.toast = Some(Toast::error(&message, &self.config.theme));
+                    }
                 }
                 Action::None
             }
@@ -218,6 +304,9 @@ impl AppComponent {
                 Action::None
             }
             Action::DataLoaded {
+                selection,
+                links,
+                children,
                 kind,
                 projects,
                 labels,
@@ -233,12 +322,30 @@ impl AppComponent {
                     kind
                 );
 
+                if selection != self.state.sidebar_selection {
+                    return Action::None;
+                }
+                self.state.loading = false;
                 // Read before the rebuild: the task list still holds the pre-reload items.
                 let anchor = match kind {
+                    LoadKind::Created(id) => Some(id),
                     LoadKind::Background => self.task_list.get_selected_task().map(|task| task.uuid),
                     _ => None,
                 };
 
+                let mut badges = std::collections::HashMap::<_, Vec<_>>::new();
+                let by_id: std::collections::HashMap<_, _> = labels.iter().map(|label| (label.uuid, label)).collect();
+                for link in links {
+                    if let Some(&label) = by_id.get(&link.label_uuid) {
+                        badges.entry(link.task_uuid).or_default().push(label.clone());
+                    }
+                }
+                self.task_list.badges = std::sync::Arc::new(badges);
+                self.dialog.badges = self.task_list.badges.clone();
+                self.state.children.clear();
+                for (parent, name) in children {
+                    self.state.children.entry(parent).or_default().push(name);
+                }
                 self.state.update_data(projects, labels, sections, tasks);
 
                 if kind == LoadKind::Initial {
@@ -253,9 +360,20 @@ impl AppComponent {
                 }
 
                 self.sync_component_data();
-
+                if matches!(self.dialog.dialog_type, Some(DialogType::TaskSearch)) {
+                    self.task_manager
+                        .spawn_task_search(self.sync_service.clone(), self.dialog.input_buffer.clone());
+                }
                 if let Some(task_uuid) = anchor {
                     self.task_list.select_task(task_uuid);
+                    if matches!(kind, LoadKind::Created(_))
+                        && self.task_list.get_selected_task().is_none_or(|t| t.uuid != task_uuid)
+                    {
+                        self.toast = Some(Toast::error(
+                            "Saved outside this filter. Use search or sync.",
+                            &self.config.theme,
+                        ));
+                    }
                 }
                 Action::None
             }
@@ -265,13 +383,18 @@ impl AppComponent {
                 let _task_id = self.task_manager.spawn_task_search(sync_service, query);
                 Action::None
             }
-            Action::SearchResultsLoaded { query, results } => {
+            Action::SearchResultsLoaded { query, mut results } => {
+                if self.config.preferences.title_search {
+                    let needle = query.to_lowercase();
+                    results.retain(|t| t.content.to_lowercase().contains(&needle));
+                }
                 info!("Search: Loaded {} results for query '{}'", results.len(), query);
                 // Update dialog with search results
                 self.dialog.update_search_results(&query, results);
                 Action::None
             }
             Action::RefreshData => {
+                self.toast = Some(Toast::success("Changes saved", &self.config.theme));
                 info!("Data: Refreshing UI data after task operation");
                 // Schedule a data fetch to reload current view with updated data
                 self.schedule_data_load(LoadKind::User);

@@ -1,5 +1,5 @@
-use terminalist::config::Config;
-use terminalist::utils::datetime;
+use minimalist::config::Config;
+use minimalist::utils::datetime;
 
 #[test]
 fn test_default_config() {
@@ -83,7 +83,7 @@ fn test_generate_config_creates_directory() {
     use std::fs;
 
     // Create a temporary path that doesn't exist
-    let temp_dir = std::env::temp_dir().join("terminalist_test_config");
+    let temp_dir = std::env::temp_dir().join("minimalist_test_config");
     let config_path = temp_dir.join("nested").join("config.toml");
 
     // Ensure the directory doesn't exist initially
@@ -103,7 +103,7 @@ fn test_generate_config_creates_directory() {
 
     // Verify the file contains expected content
     let content = fs::read_to_string(&config_path).unwrap();
-    assert!(content.contains("# Terminalist Configuration File"));
+    assert!(content.contains("# Minimalist Configuration File"));
     assert!(content.contains("default_project = \"today\""));
 
     // Clean up
@@ -112,10 +112,10 @@ fn test_generate_config_creates_directory() {
 
 #[test]
 fn test_load_from_file_with_missing_theme_section_uses_defaults() {
+    use minimalist::theme::Theme;
     use std::fs;
-    use terminalist::theme::Theme;
 
-    let path = std::env::temp_dir().join("terminalist_test_no_theme.toml");
+    let path = std::env::temp_dir().join("minimalist_test_no_theme.toml");
     fs::write(&path, "[ui]\nsidebar_width = 35\n").unwrap();
 
     let (config, warnings) = Config::load_from_file(&path).unwrap();
@@ -129,10 +129,10 @@ fn test_load_from_file_with_missing_theme_section_uses_defaults() {
 
 #[test]
 fn test_load_from_file_with_malformed_color_falls_back_and_warns() {
+    use minimalist::theme::Theme;
     use std::fs;
-    use terminalist::theme::Theme;
 
-    let path = std::env::temp_dir().join("terminalist_test_bad_theme.toml");
+    let path = std::env::temp_dir().join("minimalist_test_bad_theme.toml");
     fs::write(
         &path,
         "[theme]\naccent = \"Magenta\"\ndanger = \"notacolor\"\nborder = 5\n",
@@ -147,7 +147,7 @@ fn test_load_from_file_with_malformed_color_falls_back_and_warns() {
     assert_eq!(config.theme.border, Theme::default().border);
 
     // Other sections were unaffected.
-    assert_eq!(config.ui.sidebar_width, terminalist::constants::SIDEBAR_DEFAULT_WIDTH);
+    assert_eq!(config.ui.sidebar_width, minimalist::constants::SIDEBAR_DEFAULT_WIDTH);
 
     assert_eq!(warnings.len(), 2);
     assert!(warnings.iter().any(|w| w.field == "danger" && w.line == 3));
@@ -161,7 +161,7 @@ fn test_load_from_file_with_malformed_ui_section_still_fails() {
     use std::fs;
 
     // Unrelated (non-theme) sections must keep their existing strict behavior.
-    let path = std::env::temp_dir().join("terminalist_test_bad_ui.toml");
+    let path = std::env::temp_dir().join("minimalist_test_bad_ui.toml");
     fs::write(&path, "[ui]\nsidebar_width = \"not a number\"\n").unwrap();
 
     let result = Config::load_from_file(&path);
@@ -176,6 +176,58 @@ fn test_generate_default_config_includes_theme_section() {
     let toml_str = toml::to_string_pretty(&config).unwrap();
 
     assert!(toml_str.contains("[theme]"));
-    assert!(toml_str.contains("accent = \"Yellow\""));
-    assert!(toml_str.contains("danger = \"Red\""));
+    assert!(toml_str.to_ascii_lowercase().contains("accent = \"#79bfff\""));
+    assert!(toml_str.to_ascii_lowercase().contains("danger = \"#ef858b\""));
+}
+
+#[test]
+fn custom_date_and_time_layouts_are_used() {
+    let mut config = Config::default();
+    config.display.date_format = "%d/%m/%Y".into();
+    config.display.time_format = "%I:%M %p".into();
+    config.validate().unwrap();
+    assert_eq!(
+        datetime::format_datetime("2026-10-23T14:05:00", Some(&config.display)),
+        "23/10/2026 at 02:05 PM"
+    );
+    config.display.time_format = "%Q".into();
+    assert!(config.validate().is_err());
+}
+
+#[test]
+fn shortcuts_and_panels_load_independently() {
+    let path = std::env::temp_dir().join(format!("{}.toml", uuid::Uuid::new_v4()));
+    std::fs::write(
+        &path,
+        "[ui]\nlayout='split'\npreview_width=27\nshow_footer=false\n[keybindings]\ncreate_task='n'\nquit=7\nmenu='j'\n",
+    )
+    .unwrap();
+    let (cfg, _) = Config::load_from_file(&path).unwrap();
+    std::fs::remove_file(path).unwrap();
+    assert_eq!(cfg.keybindings.resolve('n'), Some('a'));
+    assert_eq!(cfg.keybindings.resolve('a'), None);
+    assert_eq!(cfg.keybindings.resolve('q'), Some('q'));
+    assert_eq!(cfg.shortcut_warnings.len(), 2);
+    assert_eq!(cfg.ui.preview_width, 27);
+    assert!(!cfg.ui.show_footer);
+}
+
+#[test]
+fn switching_presets_leaves_explicit_legacy_colors_intact() {
+    use ratatui::style::Color;
+    let path = std::env::temp_dir().join(format!("{}.toml", uuid::Uuid::new_v4()));
+    for (preset, accent) in [
+        ("graphite", Color::Rgb(121, 191, 255)),
+        ("ansi", Color::Yellow),
+        ("custom", Color::Magenta),
+    ] {
+        let content = format!("[ui]\ntheme_preset='{preset}'\n[theme]\naccent='Magenta'\nbackground='Reset'\n");
+        std::fs::write(&path, &content).unwrap();
+        let (cfg, warnings) = Config::load_from_file(&path).unwrap();
+        assert!(warnings.is_empty());
+        assert_eq!(cfg.theme.accent, accent);
+        assert!(Config::generate_default_config(&path).is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), content);
+    }
+    std::fs::remove_file(path).unwrap();
 }

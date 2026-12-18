@@ -8,6 +8,7 @@ use crate::ui::core::SidebarSelection;
 pub struct AppState {
     pub projects: Vec<project::Model>,
     pub tasks: Vec<task::Model>,
+    pub children: std::collections::HashMap<uuid::Uuid, Vec<String>>,
     pub labels: Vec<label::Model>,
     pub sections: Vec<section::Model>,
     pub sidebar_selection: SidebarSelection,

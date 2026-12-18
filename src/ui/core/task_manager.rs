@@ -99,6 +99,48 @@ impl TaskManager {
         task_id
     }
 
+    pub fn spawn_status(
+        &mut self,
+        service: SyncService,
+        operation: super::operations::Operation,
+        task: uuid::Uuid,
+        complete: bool,
+    ) {
+        let id = self.next_task_id;
+        self.next_task_id += 1;
+        let tx = self.action_sender.clone();
+        let handle = tokio::spawn(async move {
+            let result = operation.run(service).await.map(|_| ());
+            let _ = tx.send(Action::StatusResult(task, complete, result));
+        });
+        self.insert(id, handle, TaskKind::Operation);
+    }
+    pub fn spawn_creation(
+        &mut self,
+        service: SyncService,
+        content: String,
+        project: Option<uuid::Uuid>,
+        origin: SidebarSelection,
+        due: Option<String>,
+        labels: Vec<String>,
+    ) {
+        let id = self.next_task_id;
+        self.next_task_id += 1;
+        let tx = self.action_sender.clone();
+        let handle = tokio::spawn(async move {
+            let result = service.create_scheduled(&content, project, due, labels).await;
+            let _ = tx.send(match result {
+                Ok(row) => Action::Created {
+                    task: row.uuid,
+                    project: row.project_uuid,
+                    due: row.due_date,
+                    origin,
+                },
+                Err(e) => Action::LoadFailed(format!("Create: {e:#}")),
+            });
+        });
+        self.insert(id, handle, TaskKind::Operation);
+    }
     /// Drop the bookkeeping for tasks that have finished, returning how many went.
     /// Results travel over the action channel, so there is nothing here to collect.
     pub fn cleanup_finished_tasks(&mut self) -> usize {
@@ -107,6 +149,11 @@ impl TaskManager {
         before - self.tasks.len()
     }
 
+    pub(crate) fn is_writing(&self) -> bool {
+        self.tasks
+            .values()
+            .any(|task| task.kind == TaskKind::Operation && !task.handle.is_finished())
+    }
     /// Check if any sync tasks are currently running
     pub fn is_syncing(&self) -> bool {
         self.tasks.values().any(|task| task.kind == TaskKind::Sync)
@@ -132,6 +179,8 @@ impl TaskManager {
         let action_sender = self.action_sender.clone();
 
         let handle = tokio::spawn(async move {
+            // Serialize read + enqueue against mutations so stale data cannot follow success.
+            let _guard = sync_service.cache_guard.lock().await;
             match (
                 sync_service.get_projects().await,
                 sync_service.get_labels().await,
@@ -140,18 +189,26 @@ impl TaskManager {
                 (Ok(projects), Ok(labels), Ok(sections)) => {
                     // Get tasks based on sidebar selection
                     let tasks = match sidebar_selection {
-                        SidebarSelection::Today => sync_service.get_tasks_for_today().await.unwrap_or_default(),
-                        SidebarSelection::Tomorrow => sync_service.get_tasks_for_tomorrow().await.unwrap_or_default(),
-                        SidebarSelection::Upcoming => sync_service.get_tasks_for_upcoming().await.unwrap_or_default(),
-                        SidebarSelection::Project(uuid) => {
-                            sync_service.get_tasks_for_project(&uuid).await.unwrap_or_default()
-                        }
-                        SidebarSelection::Label(uuid) => {
-                            sync_service.get_tasks_with_label(uuid).await.unwrap_or_default()
-                        }
+                        SidebarSelection::Today => sync_service.get_tasks_for_today().await,
+                        SidebarSelection::Tomorrow => sync_service.get_tasks_for_tomorrow().await,
+                        SidebarSelection::Upcoming => sync_service.get_tasks_for_upcoming().await,
+                        SidebarSelection::Project(uuid) => sync_service.get_tasks_for_project(&uuid).await,
+                        SidebarSelection::Label(uuid) => sync_service.get_tasks_with_label(uuid).await,
                     };
 
+                    let (tasks, links, children) =
+                        match (tasks, sync_service.task_links().await, sync_service.child_names().await) {
+                            (Ok(tasks), Ok(links), Ok(children)) => (tasks, links, children),
+                            (Err(e), _, _) | (_, Err(e), _) | (_, _, Err(e)) => {
+                                let _ = action_sender
+                                    .send(Action::LoadFailed(format!("Failed to load tasks and labels: {e:#}")));
+                                return;
+                            }
+                        };
                     let _ = action_sender.send(Action::DataLoaded {
+                        selection: sidebar_selection,
+                        children,
+                        links,
                         kind,
                         projects,
                         labels,
@@ -160,9 +217,7 @@ impl TaskManager {
                     });
                 }
                 (Err(e), _, _) | (_, Err(e), _) | (_, _, Err(e)) => {
-                    let _ = action_sender.send(Action::ShowDialog(crate::ui::core::actions::DialogType::Error(
-                        format!("Failed to load data: {e}"),
-                    )));
+                    let _ = action_sender.send(Action::LoadFailed(format!("Failed to load data: {e}")));
                 }
             }
         });
@@ -179,12 +234,16 @@ impl TaskManager {
         let action_sender = self.action_sender.clone();
 
         let handle = tokio::spawn(async move {
+            let _cache = sync_service.cache_guard.lock().await;
             match sync_service.search_tasks(&query).await {
                 Ok(results) => {
                     let _ = action_sender.send(Action::SearchResultsLoaded { query, results });
                 }
-                // Search failures stay silent: no dialog, no toast.
-                Err(e) => log::warn!("Failed to search tasks: {e}"),
+                Err(e) => {
+                    let _ = action_sender.send(Action::ShowDialog(crate::ui::core::actions::DialogType::Error(
+                        format!("Search failed: {e:#}"),
+                    )));
+                }
             }
         });
 

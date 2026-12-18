@@ -19,10 +19,13 @@ Thumbs.db
 .env.local
 
 # Debug database
-terminalist_debug.db
+minimalist_debug.db
 
 # AUR build artifacts
 pkg/
 *.tar.gz
 *.pkg.tar.zst
 .SRCINFO
+
+/packaging/arch/src/
+*.db*

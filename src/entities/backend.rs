@@ -10,7 +10,7 @@ pub struct Model {
     pub uuid: Uuid,
     pub backend_type: String,
     pub name: String,
-    pub credentials: String, // JSON-encoded credentials (to be encrypted in future)
+    pub credentials: String, // Legacy placeholder; secrets stay in memory
 }
 
 #[derive(Copy, Clone, Debug, EnumIter, DeriveRelation)]

@@ -1,5 +1,5 @@
+use minimalist::theme::{format_warnings, Theme, ThemeWarning};
 use ratatui::style::Color;
-use terminalist::theme::{format_warnings, Theme, ThemeWarning};
 
 #[test]
 fn default_theme_round_trips_through_toml() {

@@ -1,9 +1,11 @@
-# Terminalist - Product Requirements Document (PRD)
+# Minimalist - Product Requirements Document (PRD)
+
+> Planning document, not a feature list. See the [README](../README.md) for shipped behavior.
 
 ## 1. Executive Summary
 
 ### 1.1 Product Overview
-Terminalist is a high-performance terminal user interface (TUI) application for Todoist, built in Rust. It provides a fast, keyboard-driven interface for managing tasks and projects directly from the terminal, targeting CLI users who want to replace the web application for daily task management. The project serves as a comprehensive Rust learning experience, implementing modern Rust patterns and best practices.
+Minimalist is a high-performance terminal user interface (TUI) application for Todoist, built in Rust. It provides a fast, keyboard-driven interface for managing tasks and projects directly from the terminal, targeting CLI users who want to replace the web application for daily task management. The project serves as a comprehensive Rust learning experience, implementing modern Rust patterns and best practices.
 
 ### 1.2 Key Value Propositions
 - **Web App Replacement**: Complete daily task management without leaving the terminal

@@ -11,10 +11,10 @@ use std::sync::{LazyLock, Mutex};
 static MEMORY_LOGS: LazyLock<Mutex<VecDeque<String>>> =
     LazyLock::new(|| Mutex::new(VecDeque::with_capacity(MEMORY_LOGS_LIMIT)));
 
-static LOGGER: TerminalistLogger = TerminalistLogger { file: Mutex::new(None) };
+static LOGGER: MinimalistLogger = MinimalistLogger { file: Mutex::new(None) };
 
 /// Logger writing to memory (for the UI) and, when enabled, to a file.
-struct TerminalistLogger {
+struct MinimalistLogger {
     file: Mutex<Option<File>>,
 }
 
@@ -41,7 +41,7 @@ pub fn get_log_file_path() -> io::Result<PathBuf> {
     let config_dir =
         dirs::config_dir().ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, "Config directory not found"))?;
 
-    Ok(config_dir.join("terminalist").join("terminalist.log"))
+    Ok(config_dir.join("minimalist").join("minimalist.log"))
 }
 
 /// Get all logs from memory (for UI display)
@@ -53,13 +53,22 @@ pub fn get_memory_logs() -> Vec<String> {
     }
 }
 
-impl Log for TerminalistLogger {
+impl Log for MinimalistLogger {
     fn enabled(&self, _metadata: &Metadata) -> bool {
         true
     }
 
     fn log(&self, record: &Record) {
-        let message = format!("{}", record.args());
+        if record.level() > log::Level::Info && record.target() != "minimalist::selector" {
+            return;
+        }
+        let message = if record.target() == "minimalist::selector" {
+            record.args().to_string()
+        } else if record.target().starts_with("minimalist") {
+            format!("{} {}", record.level(), record.target())
+        } else {
+            return;
+        };
 
         if let Ok(mut logs) = MEMORY_LOGS.lock() {
             logs.push_back(message.clone());

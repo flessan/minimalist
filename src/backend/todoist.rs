@@ -28,12 +28,14 @@ fn map_err(e: TodoistError) -> BackendError {
 /// Todoist backend implementation.
 pub struct TodoistBackend {
     wrapper: TodoistWrapper,
+    account_token: String,
 }
 
 impl TodoistBackend {
     /// Create a new Todoist backend with the provided API token.
     pub fn new(api_token: String) -> Self {
         Self {
+            account_token: api_token.clone(),
             wrapper: TodoistWrapper::new(api_token),
         }
     }
@@ -45,7 +47,8 @@ impl TodoistBackend {
             name: api_project.name.clone(),
             is_favorite: api_project.is_favorite,
             is_inbox: api_project.inbox_project,
-            order_index: 0, // order field removed from API v1
+            color: Some(api_project.color.clone()),
+            order_index: api_project.child_order,
             parent_remote_id: api_project.parent_id.clone(),
         }
     }
@@ -67,7 +70,7 @@ impl TodoistBackend {
             section_remote_id: api_task.section_id.clone(),
             parent_remote_id: api_task.parent_id.clone(),
             priority: api_task.priority,
-            order_index: 0, // order field removed from API v1
+            order_index: api_task.child_order,
             due_date,
             due_datetime,
             is_recurring: api_task.due.as_ref().map(|d| d.is_recurring).unwrap_or(false),
@@ -101,6 +104,9 @@ impl TodoistBackend {
 
 #[async_trait]
 impl Backend for TodoistBackend {
+    async fn account(&self, request: super::account::Request) -> Result<super::account::Response, String> {
+        super::account::fetch(&self.account_token, request).await
+    }
     async fn fetch_projects(&self) -> Result<Vec<BackendProject>, BackendError> {
         let mut all_projects = Vec::new();
         let mut cursor: Option<String> = None;
@@ -214,7 +220,7 @@ impl Backend for TodoistBackend {
         let todoist_args = todoist_api::CreateTaskArgs {
             content: args.content,
             description: args.description,
-            project_id: Some(args.project_remote_id),
+            project_id: (!args.project_remote_id.is_empty()).then_some(args.project_remote_id),
             section_id: args.section_remote_id,
             parent_id: args.parent_remote_id,
             priority: args.priority,
@@ -326,6 +332,7 @@ mod tests {
         }"#;
         let task: todoist_api::Task = serde_json::from_str(body).expect("task body parses");
         let backend = TodoistBackend::task_to_backend(&task);
+        assert_eq!(backend.order_index, 1);
         assert_eq!(backend.due_date.as_deref(), Some("2026-11-20"));
         assert_eq!(backend.due_datetime.as_deref(), Some("2026-11-20T13:00:00"));
     }

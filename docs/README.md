@@ -1,10 +1,12 @@
-# Terminalist Documentation
+# Minimalist Documentation
 
-This directory contains all documentation for Terminalist.
+This directory contains all documentation for Minimalist.
 
 ## User Documentation
 
-- **[Configuration Guide](CONFIGURATION.md)** - How to configure Terminalist
+- [Installation, credentials, offline mode and Hyprland](../README.md)
+
+- **[Configuration Guide](CONFIGURATION.md)** - How to configure Minimalist
 - **[Keyboard Shortcuts](KEYBOARD_SHORTCUTS.md)** - Complete list of keyboard shortcuts and UI controls
 
 ## Developer Documentation

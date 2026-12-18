@@ -26,10 +26,12 @@ pub enum LoadKind {
     User,
     /// Background sync. Cursor re-anchors to the task it was on.
     Background,
+    Created(Uuid),
 }
 
 #[derive(Debug, Clone)]
 pub enum Action {
+    StatusResult(uuid::Uuid, bool, Result<(), String>),
     // Navigation
     NavigateToSidebar(SidebarSelection),
 
@@ -38,7 +40,16 @@ pub enum Action {
     DeleteTask(Uuid),
     CyclePriority(Uuid),
     SetTaskDue(Uuid, Due),
+    Reveal(Uuid, Uuid),
+    Created {
+        task: Uuid,
+        project: Uuid,
+        origin: SidebarSelection,
+        due: Option<String>,
+    },
     CreateTask {
+        origin: SidebarSelection,
+        due: Option<String>,
         content: String,
         project_uuid: Option<Uuid>,
     },
@@ -76,7 +87,11 @@ pub enum Action {
     RefreshLocalData, // Debug mode: refresh from local DB without API sync
     SyncCompleted(SyncStatus),
     SyncFailed(String),
+    LoadFailed(String),
     DataLoaded {
+        selection: SidebarSelection,
+        links: Vec<crate::entities::task_label::Model>,
+        children: Vec<(Uuid, String)>,
         kind: LoadKind,
         projects: Vec<crate::entities::project::Model>,
         labels: Vec<crate::entities::label::Model>,

@@ -116,6 +116,9 @@ pub fn format_human_date(date_str: &str) -> String {
 /// # Returns
 /// * `String` - Human-readable datetime format
 pub fn format_human_datetime(datetime_str: &str) -> String {
+    format_datetime(datetime_str, None)
+}
+pub fn format_datetime(datetime_str: &str, display: Option<&crate::config::DisplayConfig>) -> String {
     // Try multiple datetime parsing strategies
     let parsed_dt = if let Ok(dt) = DateTime::parse_from_rfc3339(datetime_str) {
         // RFC3339 with timezone (e.g., "2025-01-15T14:30:00Z")
@@ -145,6 +148,13 @@ pub fn format_human_datetime(datetime_str: &str) -> String {
     };
 
     if let Some(local_dt) = parsed_dt {
+        if let Some(config) = display {
+            return format!(
+                "{} at {}",
+                local_dt.format(&config.date_format),
+                local_dt.format(&config.time_format)
+            );
+        }
         let date_str = local_dt.format(TODOIST_DATE_FORMAT).to_string();
         let time_str = local_dt.format("%H:%M").to_string();
 

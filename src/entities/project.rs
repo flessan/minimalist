@@ -12,6 +12,7 @@ pub struct Model {
     pub name: String,
     pub is_favorite: bool,
     pub is_inbox_project: bool,
+    pub color: Option<String>,
     pub order_index: i32,
     pub parent_uuid: Option<Uuid>,
 }

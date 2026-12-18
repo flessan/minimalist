@@ -1,0 +1,64 @@
+# Account, settings and integrations
+
+Click the initials in the upper-right corner, or press `,`. Menu entries and global commands use the same action dispatcher. Uppercase letters are intentional. Press one key at a time, not both together.
+
+| Command | Default |
+| --- | --- |
+| Account menu | `,` |
+| Profile and status | `O P` |
+| Settings | `O S` |
+| Workspaces / Add a team | `O W` |
+| Integrations | `O I` |
+| Reporting | `G A` |
+| Logs | `G L` |
+| Sync now | `O Y` |
+| Print / Export | `Ctrl+P` |
+
+A partial command shows possible continuations in the footer. Esc cancels. The timeout defaults to 1100 ms. Text fields own their input. Global sequences are inactive while a form or context menu is open.
+
+## Settings
+
+Use Up/Down to navigate. Tab switches between categories and controls. Left/Right or minus/plus adjust a value; Enter toggles or edits it. Click a category, then the control. Use Ctrl+U to clear a text field, Backspace to erase, Enter to apply, Esc to cancel. Enter hex colors as `#RRGGBB`. For a shortcut, enter the **notation** `O K` or `Ctrl+P`, not the chord itself. Application shortcuts support one to three strokes; existing workspace and task bindings remain printable single characters. Terminal-reserved chords and conflicting prefixes are rejected. Some terminal emulators do not distinguish every Ctrl combination.
+
+Appearance → Theme preset switches between Graphite, ANSI and Custom. Graphite supplies the default palette. Custom retains explicit TOML colors. Changing an individual palette entry returns to Custom. Sidebar and inspector widths use terminal columns; percentages override fixed widths. Stack height is a percentage of available rows. Appearance → Reset all preferences requires confirmation; it includes custom links and shortcuts, not credentials or tasks.
+
+### Storage
+
+On startup Minimalist prefers `$XDG_CONFIG_HOME/minimalist/preferences.json` (normally `~/.config/minimalist/preferences.json`). With no JSON, the existing TOML loader imports `config.toml` and the workspace overlay in memory. The first successful settings change writes the imported configuration with that edit. Subsequent changes validate and replace the JSON through a temporary file in the same directory. On Unix new preferences are private (0600). Invalid JSON falls back to TOML with a warning. An explicit save backs up damaged preferences before replacement. Nothing writes to the old config during import. Move JSON aside while the application is closed to return to TOML. Appearance → Back up preferences writes a separate JSON snapshot before a reset.
+
+`S` is the explicit workspace checkpoint. In legacy-only mode it still writes `workspace.toml`; once JSON is managed it saves preferences instead. Restore layout uses the last checkpoint or the layout loaded at startup. Ordinary settings edits save immediately. The cache, token file and preferences are independent. Do not put credentials in links, descriptions or other settings. Disconnect stops new Todoist calls for this session only. It does not revoke OAuth, erase files, cancel requests already sent, or sign out a browser. Restart with the usual credentials to reconnect.
+
+## Account data and permissions
+
+The account client uses Bearer auth on `https://api.todoist.com/api/v1`, with redirects disabled and a 12-second request timeout. It fetches only when an account surface needs data. Reads run independently of task sync, with a five-minute in-memory cache and explicit Retry. The last success and failure refer to task sync in this process. A dash means unavailable, never an inferred zero. Daily/weekly metrics match the local calendar date against Todoist's returned date buckets. Per-project counts come from the API, with local project names when available. There is no estimate from cached active tasks.
+
+| Method and path | Use |
+| --- | --- |
+| GET `/user` | Name, email, avatar URL (no image download) |
+| GET `/tasks/completed/stats` | Days, weeks, total, daily goal, trend, project counts |
+| GET `/workspaces` | Team names, membership role when returned |
+| POST `/workspaces` | Explicitly confirmed team name |
+| POST `/workspaces/{id}/users/invite` | Explicitly confirmed `email_list`; checks `invited_emails` |
+
+These are the dedicated routes in the [official SDK](https://github.com/Doist/todoist-api-typescript/tree/fd370b5/src). The [Sync resource list](https://github.com/Doist/todoist-api-typescript/blob/fd370b5/src/types/sync/resource-types.ts) and workspace commands offer alternatives but are not required here. The menu does not switch the active project filter to a team. Pin a team in the account menu for this session, or select a specific team's invitation entry to target it. Guest invitations are disabled. Todoist is authoritative for all other role, plan and domain limits; a 403 is not a successful invitation. Verify uncertain writes in Todoist before retrying.
+
+## External tools
+
+Use Integrations → Add browser link. Edit a link to enable, reorder, rename or remove it. Only HTTP(S) links without embedded credentials are accepted. The opener receives the URL as one argument (`xdg-open`, macOS `open` or Windows URL handler). About → Support URL enables the optional support entry.
+
+**Ask ChatGPT** (Integrations or the task context menu) displays a task prompt first. Confirm copies the displayed prompt to the system clipboard and opens only `https://chatgpt.com/`. Nothing is submitted automatically. Paste manually if desired. Clipboard managers may retain copied data. Linux uses `wl-copy` on Wayland or `xclip` on X11; macOS uses `pbcopy` and Windows uses `clip.exe`. Clipboard failure stops the browser step.
+
+The [official Todoist MCP server](https://github.com/Doist/todoist-ai) is `https://ai.todoist.net/mcp`. The helper copies only that endpoint. Configure a connector in a compatible client and complete its separate OAuth flow. Opening ChatGPT does not connect an account.
+
+Export writes the current active view to a new `.txt` or `.md` file under Documents/Minimalist (home fallback). Printing uses `lp` via stdin after confirmation. No browser, clipboard or printer is required for ordinary task use.
+
+## Manual release checks (not automated desktop results)
+
+Use a disposable test account and isolated XDG directories on CachyOS under Hyprland. Repeat in Foot and Kitty separately, starting `minimalist` in the foreground. Do not put credentials on the command line.
+
+- Check Tab, Shift+Tab, arrows, Esc and literal OSGA in a new task. Close without saving. Exercise each account shortcut, prefix cancellation and timeout.
+- Click the profile, scroll menus, drag splits, resize the terminal and change theme and HEX colors. Check sidebar, preview, tasks and dialogs, then restart and verify settings.
+- Compare profile, totals and goal with Todoist. Check guest permissions, cancel invitations and creation, disconnect and restart. Confirm offline tasks and credentials survive.
+- Test wl-copy with non-sensitive fixture text. Cancel ChatGPT first; confirm only the fixed home page opens after approval. Verify MCP clipboard and default browser, including missing helper errors.
+- Compare text and Markdown exports. With a test printer check `lpstat -d`, cancel once, then approve a single job and verify the queue. Check error feedback without a configured destination.
+- Quit and check cursor, echo, mouse selection and alternate screen restoration. Check compositor shortcuts separately; do not change Hyprland configuration automatically.

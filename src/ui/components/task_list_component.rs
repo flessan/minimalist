@@ -38,6 +38,15 @@ use uuid::Uuid;
 /// The component automatically groups tasks based on the current view mode and
 /// provides appropriate headers and visual indicators.
 pub struct TaskListComponent {
+    pub offline: bool,
+    pub(crate) checkboxes: bool,
+    pub(crate) confirm_delete: bool,
+    pub(crate) spacious: bool,
+    pub(crate) strong_selection: bool,
+    pub(crate) pending: std::collections::HashMap<Uuid, bool>,
+    pub keys: crate::config::Keybindings,
+    children: std::collections::HashMap<Uuid, Vec<usize>>,
+    selectable: Vec<usize>,
     pub items: Vec<TaskListItemType>,
     pub selected_index: usize,
     pub list_state: ListState,
@@ -45,11 +54,13 @@ pub struct TaskListComponent {
     pub sections: Vec<section::Model>,
     pub projects: Vec<project::Model>,
     pub labels: Vec<label::Model>,
+    pub badges: std::sync::Arc<std::collections::HashMap<Uuid, Vec<label::Model>>>,
     // Keep raw task data for building items
     pub tasks: Vec<task::Model>,
     pub display_config: DisplayConfig,
     scrollbar_helper: ScrollbarHelper,
     theme: Theme,
+    pub focused: bool,
 }
 
 impl Default for TaskListComponent {
@@ -61,6 +72,15 @@ impl Default for TaskListComponent {
 impl TaskListComponent {
     pub fn new() -> Self {
         Self {
+            offline: false,
+            checkboxes: true,
+            confirm_delete: true,
+            spacious: false,
+            strong_selection: true,
+            pending: Default::default(),
+            keys: Default::default(),
+            children: Default::default(),
+            selectable: Vec::new(),
             items: Vec::new(),
             tasks: Vec::new(),
             selected_index: 0,
@@ -69,9 +89,11 @@ impl TaskListComponent {
             sections: Vec::new(),
             projects: Vec::new(),
             labels: Vec::new(),
+            badges: Default::default(),
             display_config: DisplayConfig::default(),
             scrollbar_helper: ScrollbarHelper::new(),
             theme: Theme::default(),
+            focused: false,
         }
     }
 
@@ -91,6 +113,27 @@ impl TaskListComponent {
         labels: Vec<label::Model>,
         sidebar_selection: SidebarSelection,
     ) {
+        // The repository has already restricted the view. Promote only missing parents,
+        // or a child in a different date group. Never change the stored relationship.
+        let mut tasks = tasks;
+        let dates: std::collections::HashMap<_, _> = tasks.iter().map(|t| (t.uuid, t.due_date.clone())).collect();
+        let calendar = matches!(
+            sidebar_selection,
+            SidebarSelection::Today | SidebarSelection::Upcoming | SidebarSelection::Tomorrow
+        );
+        for task in &mut tasks {
+            if let Some(parent) = task.parent_uuid {
+                if dates.get(&parent).is_none_or(|date| calendar && date != &task.due_date) {
+                    task.parent_uuid = None;
+                }
+            }
+        }
+        self.children.clear();
+        for (index, row) in tasks.iter().enumerate() {
+            if let Some(id) = row.parent_uuid {
+                self.children.entry(id).or_default().push(index);
+            }
+        }
         self.tasks = tasks;
         self.sections = sections;
         self.projects = projects;
@@ -99,6 +142,12 @@ impl TaskListComponent {
 
         // Build the flat list of items from the hierarchical task data
         self.build_item_list();
+        self.selectable = self
+            .items
+            .iter()
+            .enumerate()
+            .filter_map(|(i, row)| row.is_selectable().then_some(i))
+            .collect();
         self.update_list_state();
     }
 
@@ -258,7 +307,7 @@ impl TaskListComponent {
                 HEADER_TOMORROW.to_string()
             } else {
                 let weekday = due_date.format("%A").to_string();
-                let formatted_date = due_date.format("%b %d").to_string();
+                let formatted_date = due_date.format(&self.display_config.date_format).to_string();
                 format!("📊 {} - {}", weekday, formatted_date)
             };
 
@@ -324,12 +373,8 @@ impl TaskListComponent {
     /// Build items for Label view
     fn build_label_items(&mut self, _label_id: &Uuid) {
         // Filter tasks that have the specific label (only root tasks - subtasks will be added recursively)
-        let filtered_tasks: Vec<task::Model> = self
-            .tasks
-            .iter()
-            .filter(|task| task.parent_uuid.is_none()) // TODO: Add label filtering
-            .cloned()
-            .collect();
+        let filtered_tasks: Vec<task::Model> =
+            self.tasks.iter().filter(|task| task.parent_uuid.is_none()).cloned().collect();
 
         for task in filtered_tasks {
             self.add_task_and_children_to_items(task, 0);
@@ -339,7 +384,8 @@ impl TaskListComponent {
     /// Recursively add a task and its children to the items list
     fn add_task_and_children_to_items(&mut self, task: task::Model, depth: usize) {
         // Calculate child count
-        let child_count = self.get_child_task_count(&task.uuid);
+        let children = self.children.remove(&task.uuid).unwrap_or_default();
+        let child_count = children.len();
 
         // Resolve the task's project name once, at build time
         let project_name = self
@@ -349,30 +395,23 @@ impl TaskListComponent {
             .map(|p| p.name.clone());
 
         // Create and add the task item
-        // TODO: Load task-label relationships from database
-        let task_item = TaskItem::new(task.clone(), depth, child_count, project_name, Vec::new());
+        let badges = self.badges.get(&task.uuid).cloned().unwrap_or_else(Vec::new);
+        let task_item = TaskItem::new(task.clone(), depth, child_count, project_name, badges);
+        if self.spacious && matches!(self.items.last(), Some(TaskListItemType::Task(_))) {
+            self.items.push(TaskListItemType::Header(
+                super::task_list_item_component::HeaderItem::new(String::new(), 0),
+            ));
+        }
         self.items.push(TaskListItemType::Task(Box::new(task_item)));
 
-        // Find and add children
-        let task_id = task.uuid;
-        let children: Vec<task::Model> = self
-            .tasks
-            .iter()
-            .filter(|t| t.parent_uuid.as_ref() == Some(&task_id))
-            .cloned()
-            .collect();
-
-        // Children are already ordered by SQL query (completion status -> priority -> order_index)
-
-        // Recursively add each child and their descendants
-        for child in children {
-            self.add_task_and_children_to_items(child, depth + 1);
+        for index in children {
+            self.add_task_and_children_to_items(self.tasks[index].clone(), depth + 1);
         }
     }
 
     fn update_list_state(&mut self) {
         // Count only selectable items
-        let selectable_count = self.items.iter().filter(|item| item.is_selectable()).count();
+        let selectable_count = self.selectable.len();
 
         if selectable_count == 0 {
             self.selected_index = 0;
@@ -390,42 +429,11 @@ impl TaskListComponent {
         // Scrollbar state will be refreshed during render when the viewport is known.
     }
 
-    /// Convert logical selection index (among selectable items) to physical list index
-    fn logical_to_physical_index(&self, logical_index: usize) -> Option<usize> {
-        let mut selectable_count = 0;
-        for (i, item) in self.items.iter().enumerate() {
-            if item.is_selectable() {
-                if selectable_count == logical_index {
-                    return Some(i);
-                }
-                selectable_count += 1;
-            }
-        }
-        None
+    fn logical_to_physical_index(&self, index: usize) -> Option<usize> {
+        self.selectable.get(index).copied()
     }
-
-    /// Convert physical list index to logical selection index (among selectable items)
-    fn physical_to_logical_index(&self, physical_index: usize) -> Option<usize> {
-        if physical_index >= self.items.len() {
-            return None;
-        }
-
-        // Check if the clicked item is selectable
-        if !self.items[physical_index].is_selectable() {
-            return None;
-        }
-
-        // Count selectable items up to the physical index
-        let mut logical_index = 0;
-        for (i, item) in self.items.iter().enumerate() {
-            if item.is_selectable() {
-                if i == physical_index {
-                    return Some(logical_index);
-                }
-                logical_index += 1;
-            }
-        }
-        None
+    fn physical_to_logical_index(&self, index: usize) -> Option<usize> {
+        self.selectable.binary_search(&index).ok()
     }
 
     /// Move the cursor onto `task_uuid` if the rebuilt list still holds it.
@@ -455,6 +463,16 @@ impl TaskListComponent {
         None
     }
 
+    pub(crate) fn task_at(&self, mouse: MouseEvent, area: Rect) -> Option<usize> {
+        if mouse.column <= area.x
+            || mouse.column >= area.right().saturating_sub(1)
+            || mouse.row <= area.y
+            || mouse.row >= area.bottom().saturating_sub(1)
+        {
+            return None;
+        }
+        self.physical_to_logical_index(self.list_state.offset() + (mouse.row - area.y - 1) as usize)
+    }
     /// Handle mouse events
     pub fn handle_mouse(&mut self, mouse: MouseEvent, area: Rect) -> Action {
         // Check if mouse is within the task list area
@@ -470,19 +488,15 @@ impl TaskListComponent {
         match mouse.kind {
             // Left click for task selection
             MouseEventKind::Down(MouseButton::Left) => {
-                if mouse.row > area.y && mouse.row < area.y + area.height - 1 {
-                    let local_index = (mouse.row - area.y - 1) as usize;
-                    let clicked_index = self.list_state.offset() + local_index;
-
-                    // Guard against clicks beyond the available data
-                    if clicked_index >= self.items.len() {
-                        return Action::None;
-                    }
-
-                    // Convert physical index to logical selection index
-                    if let Some(logical_index) = self.physical_to_logical_index(clicked_index) {
-                        self.selected_index = logical_index;
-                        self.update_list_state();
+                if let Some(index) = self.task_at(mouse, area) {
+                    self.selected_index = index;
+                    self.update_list_state();
+                    if let TaskListItemType::Task(row) = &self.items[self.selectable[index]] {
+                        let start = area.x + 2 + 2 * row.depth as u16;
+                        let width = if self.display_config.plain_icons { 3 } else { 1 };
+                        if self.checkboxes && (start..start + width).contains(&mouse.column) {
+                            return Action::CompleteTask(row.task.uuid);
+                        }
                     }
                 }
                 Action::None
@@ -500,24 +514,24 @@ impl TaskListComponent {
         }
     }
 
-    /// Get child task count for a parent task
-    fn get_child_task_count(&self, parent_id: &Uuid) -> usize {
-        self.tasks.iter().filter(|t| t.parent_uuid.as_ref() == Some(parent_id)).count()
-    }
-
-    /// Create the list items for rendering
-    fn create_list_items(&self, _rect: Rect) -> Vec<RatatuiListItem<'static>> {
-        self.items
-            .iter()
-            .map(|item| {
-                item.render(false, &self.display_config, &self.theme) // Selection styling handled by List widget
-            })
-            .collect()
+    // All task rows, headers and separators are one terminal line. Only allocate
+    // spans for the viewport, keeping the physical offset for mouse hit testing.
+    fn viewport(&mut self, height: usize) -> ListState {
+        let height = height.max(1);
+        let index = self.list_state.selected().unwrap_or(0);
+        let offset = self
+            .list_state
+            .offset()
+            .min(self.items.len().saturating_sub(height))
+            .min(index)
+            .max((index + 1).saturating_sub(height));
+        *self.list_state.offset_mut() = offset;
+        ListState::default().with_selected(self.list_state.selected().map(|i| i - offset))
     }
 
     /// Navigate to the next selectable item
     fn next_task(&mut self) {
-        let selectable_count = self.items.iter().filter(|item| item.is_selectable()).count();
+        let selectable_count = self.selectable.len();
         if selectable_count > 0 {
             self.selected_index = (self.selected_index + 1) % selectable_count;
             self.update_list_state();
@@ -526,7 +540,7 @@ impl TaskListComponent {
 
     /// Navigate to the previous selectable item
     fn previous_task(&mut self) {
-        let selectable_count = self.items.iter().filter(|item| item.is_selectable()).count();
+        let selectable_count = self.selectable.len();
         if selectable_count > 0 {
             self.selected_index = if self.selected_index == 0 {
                 selectable_count - 1
@@ -549,7 +563,7 @@ impl Component for TaskListComponent {
                 self.next_task();
                 Action::None
             }
-            KeyCode::Enter | KeyCode::Char(' ') => {
+            KeyCode::Char('x' | ' ') => {
                 if let Some(task) = self.get_selected_task() {
                     // Smart toggle: restore if deleted/completed, otherwise complete
                     if task.is_deleted || task.is_completed {
@@ -585,6 +599,8 @@ impl Component for TaskListComponent {
                     // If task is already deleted, restore it; otherwise show delete confirmation
                     if task.is_deleted {
                         Action::RestoreTask(task.uuid)
+                    } else if !self.confirm_delete {
+                        Action::DeleteTask(task.uuid)
                     } else {
                         Action::ShowDialog(DialogType::DeleteConfirmation {
                             item_type: "task".to_string(),
@@ -612,27 +628,69 @@ impl Component for TaskListComponent {
         // Calculate areas for list and scrollbar using helper
         let (list_area, scrollbar_area) = ScrollbarHelper::calculate_areas(rect, total_items);
 
+        let height = list_area.height.saturating_sub(2) as usize;
+        let mut viewport = self.viewport(height);
         let tasks_list = if self.items.is_empty() {
             // Show contextual empty state message
-            let empty_message = match &self.sidebar_selection {
-                SidebarSelection::Today => "No tasks due today. Press 'a' to create a task or 'r' to sync.",
-                SidebarSelection::Tomorrow => "No tasks due tomorrow. Press 'a' to create a task or 'r' to sync.",
-                _ if self.projects.is_empty() => "No projects available. Press 'r' to sync or 'A' to create a project.",
-                _ => "No tasks in this view. Press 'a' to create a task.",
+            let empty_message = if self.offline {
+                "No cached tasks here. R reloads local data.".to_string()
+            } else {
+                let context = match self.sidebar_selection {
+                    SidebarSelection::Today => "Nothing due today",
+                    SidebarSelection::Tomorrow => "Nothing due tomorrow",
+                    SidebarSelection::Upcoming => "Next 90 days clear",
+                    SidebarSelection::Label(_) => "No tasks with this label",
+                    SidebarSelection::Project(_) => "Empty project",
+                };
+                format!("{context} · {} Add · {} Sync", self.keys.key('a'), self.keys.key('r'))
             };
-
             List::new(vec![RatatuiListItem::new(empty_message)])
         } else {
-            List::new(self.create_list_items(list_area))
-                .highlight_style(Style::default().bg(self.theme.selection_bg).add_modifier(Modifier::BOLD))
+            List::new(
+                self.items.iter().skip(self.list_state.offset()).take(height).map(|item| {
+                    if let TaskListItemType::Task(row) = item {
+                        if self.pending.get(&row.task.uuid) == Some(&true) {
+                            let mut checked = row.clone();
+                            checked.task.is_completed = true;
+                            return TaskListItemType::Task(checked).render(false, &self.display_config, &self.theme);
+                        }
+                    }
+                    item.render(false, &self.display_config, &self.theme)
+                }),
+            )
+            .highlight_symbol(if self.display_config.plain_icons { ">" } else { "▌" })
+            .highlight_spacing(ratatui::widgets::HighlightSpacing::Always)
+            .highlight_style(
+                Style::default()
+                    .fg(self.theme.text)
+                    .bg(if self.focused && self.strong_selection {
+                        self.theme.selection_bg
+                    } else {
+                        self.theme.border_dim
+                    })
+                    .add_modifier(Modifier::BOLD),
+            )
         }
         .block(
             Block::default()
                 .borders(Borders::ALL)
-                .border_type(BorderType::Rounded)
-                .title("Tasks")
-                .title_style(Style::default().fg(self.theme.text))
-                .border_style(Style::default().fg(self.theme.border)),
+                .style(Style::default().bg(self.theme.pane_surface(self.focused)))
+                .border_type(if self.focused && self.theme.thick_focus {
+                    BorderType::Thick
+                } else {
+                    BorderType::Plain
+                })
+                .title(if self.offline {
+                    "Tasks · Offline · R reload"
+                } else {
+                    "Tasks"
+                })
+                .title_style(self.theme.pane_title(self.focused))
+                .border_style(Style::default().fg(if self.focused {
+                    self.theme.accent
+                } else {
+                    self.theme.border
+                })),
         );
 
         // Update scrollbar state with current position and viewport info
@@ -641,7 +699,7 @@ impl Component for TaskListComponent {
         self.scrollbar_helper
             .update_state(total_items, current_position, Some(available_height));
 
-        f.render_stateful_widget(tasks_list, list_area, &mut self.list_state);
+        f.render_stateful_widget(tasks_list, list_area, &mut viewport);
 
         // Render scrollbar using helper
         self.scrollbar_helper.render(f, scrollbar_area, self.theme.text_muted);

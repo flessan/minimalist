@@ -96,7 +96,7 @@ fn render_scrollable_message_dialog(
     }
 }
 
-pub fn render_delete_confirmation_dialog(f: &mut Frame, area: Rect, item_type: &str, theme: &Theme) {
+pub fn render_delete_confirmation_dialog(f: &mut Frame, area: Rect, item_type: &str, theme: &Theme) -> (Rect, Rect) {
     let dialog_area = LayoutManager::centered_rect_lines(60, 8, area);
     f.render_widget(Clear, dialog_area);
 
@@ -127,29 +127,10 @@ pub fn render_delete_confirmation_dialog(f: &mut Frame, area: Rect, item_type: &
         .style(Style::default().fg(theme.text))
         .alignment(Alignment::Center);
 
-    // Enhanced instructions with color-coded shortcuts
-    let instructions = vec![
-        ("Enter", theme.danger, " Delete"),
-        (" • ", theme.border_dim, ""),
-        ("Esc", theme.success, " Cancel"),
-    ];
-
-    let mut instruction_text = Vec::new();
-    for (key, color, desc) in instructions {
-        instruction_text.push(ratatui::text::Span::styled(
-            key,
-            Style::default().fg(color).add_modifier(Modifier::BOLD),
-        ));
-        instruction_text.push(ratatui::text::Span::styled(desc, Style::default().fg(theme.border_dim)));
-    }
-
-    let instructions_paragraph =
-        Paragraph::new(ratatui::text::Line::from(instruction_text)).alignment(Alignment::Center);
-
     // Render all components
     f.render_widget(main_block, dialog_area);
     f.render_widget(message_paragraph, chunks[0]);
-    f.render_widget(instructions_paragraph, chunks[2]);
+    super::task_dialogs::buttons(f, chunks[2], "Enter · Delete", theme)
 }
 
 pub fn render_info_dialog(
@@ -192,18 +173,26 @@ pub fn render_help_dialog(
     scroll_offset: usize,
     scrollbar_state: &mut ScrollbarState,
     theme: &Theme,
+    keys: &crate::config::Keybindings,
 ) {
     let help_content = r"
-TERMINALIST - Todoist Terminal Client
+MINIMALIST - Todoist Terminal Client
 ====================================
 
 NAVIGATION
 ----------
-j/k         Navigate tasks (down/up)
-J/K         Navigate sidebar entries (down/up)
+Tab / ⇧Tab  Cycle visible panels
+← / →       Previous / next panel
+v           Toggle detail view
+m           Context menu for focused panel
+PgUp/PgDn   Earlier/later date in new task form
+j/k, ↓/↑    Move within focused panel
+J/K, ⇧↓/⇧↑  Navigate sidebar entries (down/up)
 H/L         Collapse/expand the folder under the sidebar cursor
-Mouse       Click sidebar items or tasks, scroll wheel to scroll
-Enter       Select project/task or confirm action
+Mouse       Click to select, wheel to move selection (if enabled)
+Enter       Focus tasks, expand details, or confirm dialog
+Tab         Next project / parent in creation or task edit
+Shift+Tab   Previous project / parent
 Esc         Close the dialog on screen, or quit if none is open
 
 PROJECT & LABEL MANAGEMENT
@@ -214,11 +203,12 @@ D           Delete selected item (project or label)
 
 TASK MANAGEMENT
 --------------
-Space       Toggle the task: complete a pending one, restore a completed
-            or deleted one
+Space       Complete selected task (or click its checkbox)
+x           Complete selected task
+u           Undo last completion
 a           Create new task
 e           Edit selected task
-d           Delete task (with confirmation), or restore a deleted one
+d           Delete task (with confirmation)
 p           Cycle task priority
 t           Set task due date to today
 T           Set task due date to tomorrow
@@ -227,9 +217,13 @@ W           Set task due date to next week end (Saturday)
 
 SYNC & DATA
 -----------
-r           Force sync with Todoist
+r           Force sync with Todoist (online)
+R           Reload cache (--debug only)
 /           Search across all tasks
-G           Open the log dialog
+G L         Open the log dialog
+,           Account menu · O S settings · O I integrations
+O P         Profile · O W workspaces · G A reporting
+Ctrl+P      Print or export current tasks
 Ctrl+C      Quit application
 
 GENERAL CONTROLS
@@ -241,26 +235,25 @@ q           Quit application
 
 HELP PANEL SCROLLING
 --------------------
-↑↓          Scroll help content up/down
+↑↓ or k/j   Scroll help content up/down
+PgUp/PgDn   Scroll a page
 Home        Jump to top of help
 End         Jump to bottom of help
 
 TASK STATUS INDICATORS
 ----------------------
-☐          Pending task
-☒          Completed task
-✗          Deleted task
+○          Active task
+✓          Saving completion
 
-LAYOUT DETAILS
---------------
-Left pane:  Views, projects and labels, with selection
-Right pane: Tasks for the selected sidebar entry
-Help:       Modal overlay with scrollable content
-Sync:       Corner toast, it does not block the interface
-
-NOTES
------
-Tasks are ordered: pending, then completed, then deleted
+WORKSPACE
+---------
+z           Cycle layouts
+i           Toggle inspector
++           Grow focused split
+-           Shrink focused split
+0           Reset layout
+S           Save workspace (separate from config.toml)
+Drag the right edge of navigation or the inner edge of Details.
 
 Press 'Esc', '?' or 'h' to close this help panel
 ";
@@ -277,7 +270,17 @@ Press 'Esc', '?' or 'h' to close this help panel
         help_area.height.saturating_sub(margin_y * 2),
     );
 
-    let lines: Vec<&str> = help_content.lines().collect();
+    let mapped: Vec<_> = help_content
+        .lines()
+        .map(|line| {
+            let mut chars = line.chars();
+            match chars.next() {
+                Some(c) if chars.as_str().starts_with("  ") => format!("{}{}", keys.key(c), chars.as_str()),
+                _ => line.to_string(),
+            }
+        })
+        .collect();
+    let lines: Vec<_> = mapped.iter().map(String::as_str).collect();
     let total_lines = lines.len();
     let visible_height = help_content_area.height.saturating_sub(2) as usize;
 

@@ -1,145 +1,175 @@
-# Terminalist - Todoist Terminal Client
+# Minimalist
 
-[![Rust](https://img.shields.io/badge/rust-1.94%2B-orange.svg)](https://www.rust-lang.org)
-[![Build Status](https://github.com/romaintb/terminalist/workflows/CI/badge.svg)](https://github.com/romaintb/terminalist/actions)
-[![Crates.io](https://img.shields.io/crates/v/terminalist.svg)](https://crates.io/crates/terminalist)
-[![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Terminal](https://img.shields.io/badge/terminal-TUI-brightgreen.svg)](https://github.com/romaintb/terminalist)
-[![Todoist](https://img.shields.io/badge/Todoist-API-red.svg)](https://developer.todoist.com)
+Klien Todoist berbasis terminal untuk Linux. Minimalist memakai Rust, Ratatui, Crossterm, Tokio, dan SQLite. Tampilan dibuka dari cache, lalu diperbarui dari Todoist. Perubahan task membutuhkan koneksi; tidak ada antrean edit offline.
 
-**📖 Documentation:** [Configuration](docs/CONFIGURATION.md) | [Keyboard Shortcuts](docs/KEYBOARD_SHORTCUTS.md) | [Development](docs/DEVELOPMENT.md) | [Architecture](docs/ARCHITECTURE.md)
+## Instalasi Arch Linux dan turunannya
 
-A terminal application for interacting with Todoist, built in Rust with a modern TUI interface.
+### Rekomendasi: unduh paket tanpa kompilasi
 
-<img src="docs/images/screenshot1.png" width="48%" alt="Terminalist Main Interface"> <img src="docs/images/screenshot2.png" width="48%" alt="Terminalist Project View">
+1. Buka [CI Minimalist](https://github.com/flessan/minimalist/actions/workflows/ci.yml), pilih run **push** untuk commit yang kamu inginkan di branch pengembangan. Pastikan job **Arch Linux package** dan **Test (ubuntu-latest, stable)** lulus. Login GitHub untuk mengunduh artifact.
+2. Di **Artifacts**, unduh `minimalist-arch-x86_64-<commit>` untuk CachyOS/Arch x86-64. Ekstrak ZIP ke folder kosong dan buka terminal di sana.
+3. Periksa checksum dan instal. Jika sudah ada versi hasil `makepkg`, pacman akan mengganti paket dengan nama yang sama. Tutup aplikasi lama sebelum menjalankannya lagi.
 
-## Features
-
-- **Interactive TUI Interface** - Beautiful terminal user interface with ratatui
-- **Local Data Caching** - Fast, responsive UI backed by a local SQLite cache that survives restarts
-- **Smart Sync** - Automatic sync on startup, on a configurable interval, and manual refresh with 'r'
-- **Project Management** - Browse projects with hierarchical display
-- **Task Management** - View, navigate, complete, and create tasks
-- **Task Search** - Fast database-powered search across all tasks with '/' shortcut
-- **Keyboard & Mouse Navigation** - Efficient keyboard operation with mouse support
-- **Real-time Updates** - Create, complete, and delete tasks/projects
-- **Label Support** - View task labels with colored badges
-- **Responsive Layout** - Adapts to terminal size with smart scaling
-- **Help System** - Built-in help panel with keyboard shortcuts
-- **Configuration File** - Customizable settings via TOML configuration
-
-## Installation
-
-[![Packaging status](https://repology.org/badge/vertical-allrepos/terminalist.svg)](https://repology.org/project/terminalist/versions)
-
-### Option 1: Install from Homebrew (macOS & Linux)
-
-```bash
-brew tap romaintb/terminalist
-brew install terminalist
+```sh
+sha256sum -c SHA256SUMS
+sudo pacman -U ./minimalist-*.pkg.tar.zst
+minimalist --version
 ```
 
-### Option 2: Install from AUR (Arch Linux)
+Atau, dengan GitHub CLI yang sudah login, ganti `RUN_ID` dengan angka di URL run:
 
-```bash
-yay -S terminalist # Or any other AUR helper (eg: paru)
+```sh
+gh run download RUN_ID -R flessan/minimalist -p 'minimalist-arch-x86_64-*' -D minimalist-download
+cd minimalist-download
+sha256sum -c SHA256SUMS && sudo pacman -U ./minimalist-*.pkg.tar.zst
 ```
 
-### Option 3: Install from Crates.io
+Checksum memeriksa kerusakan unduhan, bukan tanda tangan. Gunakan run dari fork dan commit yang dipercaya. Artifact disimpan 14 hari. Artifact `minimalist-linux-x86_64-<commit>` berisi binary saja, tanpa launcher; setelah ekstraksi gunakan `chmod +x minimalist`. Paket Arch tidak memerlukan Rust atau Cargo di laptop.
 
-```bash
-cargo install terminalist
+### Alternatif: kompilasi lokal (beban CPU tinggi)
+
+Gunakan checkout fork ini, **bukan** paket AUR upstream. Jalankan `makepkg` sebagai pengguna biasa. Jangan gunakan `sudo makepkg`.
+
+```sh
+sudo pacman -Syu --needed base-devel git rust
+git clone -b arena/e188e2f6-minimalist https://github.com/flessan/minimalist.git
+cd minimalist
+(cd packaging/arch && makepkg -Csi)
+minimalist --version
 ```
 
-### Option 4: Build from Source
+PKGBUILD membangun checkout lokal dua tingkat di atasnya, termasuk perubahan yang belum di-commit. Jalankan dari `packaging/arch`, bukan root: `makepkg -C` membersihkan direktori `src` milik paket. Jika sudah memakai `rustup`, gunakan toolchain di `rust-toolchain.toml` alih-alih memasang dua penyedia Rust. Untuk membangun ulang versi yang sama tambahkan `-f`.
 
-```bash
-# Clone the repository
-git clone https://github.com/romaintb/terminalist.git; cd terminalist
-cargo build --release # Build the project
-cargo run --release # Run the application
+Pacman mengelola `/usr/bin/minimalist`, `/usr/bin/minimalist-launch`, dokumentasi dan lisensi. Rust/Cargo hanya untuk build, bukan runtime. Jalankan `sudo pacman -R minimalist` setelah menonaktifkan autostart untuk menghapus paket. File pribadi di direktori XDG tidak dihapus.
+
+### Build tanpa paket
+
+Dengan Rust ≥1.94, Cargo dan compiler C:
+
+```sh
+cargo build --release --locked
+./target/release/minimalist --help
+install -Dm755 target/release/minimalist "$HOME/.local/bin/minimalist"
+install -Dm755 packaging/minimalist-launch "$HOME/.local/bin/minimalist-launch"
 ```
 
-The binary will be available at `target/release/terminalist` after building.
+Pastikan `~/.local/bin` ada di `PATH` **sesi desktop**. Untuk uninstall manual, hapus hanya kedua file yang dipasang di sana.
 
-### Help Wanted: Package Maintainers
+## Autentikasi
 
-We support Homebrew for installation! For other distributions (Debian/Ubuntu, Fedora, NixOS, etc.), we're looking for help packaging Terminalist. If you're interested in maintaining a package, please open an issue or submit a PR!
-
-## Setup
-
-### 1. Get your Todoist API Token
-
-1. Go to [Todoist Developer Settings](https://app.todoist.com/app/settings/integrations/developer)
-2. Copy your API token
-
-### 2. Set Environment Variable
+Ambil token dari [pengaturan developer Todoist](https://app.todoist.com/app/settings/integrations/developer). `TODOIST_API_TOKEN` dari environment proses diutamakan. Jika session manager tidak menyediakannya, gunakan file teks berisi satu token, bukan `KEY=value`. Contoh **Bash**, tanpa token di riwayat perintah atau argumen proses eksternal:
 
 ```bash
-export TODOIST_API_TOKEN=your_token_here
+(
+  set +x
+  umask 077
+  dir="${XDG_CONFIG_HOME:-$HOME/.config}/minimalist"
+  mkdir -p "$dir" || exit 1
+  # Jangan menimpa credential yang sudah ada.
+  set -C
+  read -rsp 'Token Todoist: ' secret || exit 1
+  echo
+  printf '%s\n' "$secret" > "$dir/token"
+)
+minimalist
 ```
 
-### 3. (Optional) Generate Configuration File
+File `token` harus berupa file biasa dengan mode `0600`, bukan symlink. Jangan menaruh token di `config.toml`, argumen CLI, log, atau konfigurasi compositor. Tidak perlu export dari `.bashrc`. Minimalist menyimpan credential aktif di memori, bukan sebagai token baru di SQLite. Kolom credential Todoist lama dikosongkan pada cache yang dibuka. Ini bukan jaminan penghapusan forensik; lindungi backup dan rotasi token lama bila perlu.
 
-```bash
-# Generate a default config file with all available options
-terminalist --generate-config
+## Pengaturan dan data
+
+`minimalist --generate-config` membuat konfigurasi awal tanpa menimpa file yang sudah ada. Prioritas: `./minimalist.toml`, lalu `$XDG_CONFIG_HOME/minimalist/config.toml` (default `~/.config/minimalist/config.toml`), lalu default bawaan. Contoh parsial:
+
+```toml
+[ui]
+default_project = "today" # inbox, tomorrow, upcoming, atau nama project
+sidebar_width = 26
+mouse_enabled = true
+layout = "auto"
+show_preview = true
+preview_width = 36
+show_status_bar = true
+show_footer = true
+icon_mode = "unicode"
+
+[sync]
+auto_sync_interval_minutes = 5 # 0 mematikan timer, bukan sync awal
+
+[display]
+date_format = "%d/%m/%Y"
+time_format = "%H:%M"
+show_labels = true
+show_project_colors = true
 ```
 
-This creates a config file at `~/.config/terminalist/config.toml` with customizable settings.
+Format mengikuti Chrono; misalnya `%I:%M %p` untuk jam 12. Warna project diterapkan pada ikon sidebar, bukan seluruh baris. Lihat [referensi konfigurasi](docs/CONFIGURATION.md).
 
-### 4. Run the Application
+Cache ada di `${XDG_DATA_HOME:-~/.local/share}/minimalist/minimalist.db` (mode `0600` di Unix). Saat tujuan belum ada, `terminalist/config.toml` di root konfigurasi XDG disalin dan `terminalist/terminalist.db` di root data XDG disalin memakai snapshot SQLite. Tutup aplikasi lama sebelum migrasi. File lama tetap ada dan mungkin mengandung token. Periksa hasil migrasi sebelum mengarsipkannya secara aman. File lokal `./terminalist.toml` dapat disalin manual menjadi `./minimalist.toml`.
 
-```bash
-terminalist
+## Pemakaian
+
+**Menu akun:** klik inisial di kanan atas atau tekan `,`. Tekan `O` lalu `S` untuk Settings. Gunakan Tab untuk berpindah dari kategori ke kontrol. Pengaturan langsung disimpan di `preferences.json` tanpa menghapus TOML atau token. `O I` membuka integrasi, `O W` membuka tim, `G A` membuka laporan, `Ctrl+P` membuka ekspor. [Panduan akun, penyimpanan dan privasi](docs/ACCOUNT.md).
+
+**Membuat task** — `a` membuka formulir sesuai tampilan. Today mengisi tanggal hari ini, Tomorrow besok, keduanya ke Inbox. Upcoming menampilkan pilihan tanggal mulai besok. Project mengisi project aktif. Label otomatis menambahkan label yang sedang dibuka. Project dan Label awalnya tanpa tanggal. `PgUp` / `PgDn` atau klik baris tanggal untuk mengubah hari (hari ini sampai 89 hari ke depan). Tab mengganti project; `↓` mengaktifkan selector, `←/→` mengganti pilihan dan `↑` kembali ke teks. Klik selector untuk maju atau gunakan roda mouse. Enter atau klik Save menyimpan. Jika tidak ada project lain, selector menjelaskan bahwa hanya Inbox yang tersedia.
+
+Setelah tersimpan, konfirmasi menampilkan tujuan dan task baru dipilih. Jika kamu mengubah tanggal atau project sehingga keluar dari filter asal, tampilan mengikuti tujuan baru, kecuali jika kamu sudah pindah tampilan saat request berlangsung. Jangan mengulang submit jika muncul pesan bahwa task tersimpan di server tetapi cache gagal diperbarui; gunakan sync dahulu.
+
+**Workspace** — `master-stack` menaruh navigasi di kiri, dengan daftar task di atas detail. Tekan `z` untuk berganti antara `master-stack`, `single`, `auto`, dan `columns`. Tab / Shift+Tab atau ← / → memindahkan fokus. Di bawah 60 kolom hanya panel aktif yang terlihat. Seret tepi kanan navigasi atau tepi dalam Details untuk mengubah ukuran. `S` menyimpan layout ke `preferences.json` atau ke `workspace.toml` jika masih dalam mode TOML. Tidak ada perubahan otomatis pada konfigurasi Hyprland.
+
+**Tema lama** — jika sebelumnya memakai `--generate-config`, tambahkan `theme_preset = "graphite"` di dalam bagian `[ui]` yang sudah ada. Tidak perlu menghapus `[theme]`. Ubah ke `"custom"` untuk memakai kembali warna sendiri atau `"ansi"` untuk terminal terbatas. Gunakan `icon_mode = "plain"` jika simbol tidak terbaca.
+
+**Daftar aktif** — tanda centang sambil menyimpan belum berarti Todoist sudah menerima perubahan. Setelah berhasil, task hilang dari daftar aktif dan `u` bisa membuka kembali completion terakhir. Delete memerlukan konfirmasi dan tidak punya Undo. Jika muncul pesan bahwa Todoist berhasil tetapi cache gagal diperbarui, sinkronkan dengan `r` sebelum mencoba lagi. Task berulang mengikuti jadwal dari Todoist saat sinkronisasi berikutnya.
+
+| Tombol | Fungsi |
+|---|---|
+| `j/k`, ↓/↑ | Navigasi panel aktif / scroll detail |
+| `m`, `v` | Menu aksi, buka/tutup detail penuh |
+| `J/K`, Shift+↓/↑ | Pilih tampilan, label, atau project |
+| `H/L`, `b` | Lipat/buka cabang project, sembunyikan/tampilkan sidebar |
+| `a`, `e`, `d` | Buat, edit, hapus task (dengan konfirmasi untuk penghapusan) |
+| Space / `x` / klik checkbox | Selesaikan task. `u` membatalkan completion terakhir dalam sesi ini. |
+| Enter | Perbesar atau tutup detail task. Di sidebar: fokus ke daftar. |
+| `z`, `i`, `b` | Ganti layout, tampilkan/sembunyikan inspector atau sidebar |
+| `+`, `-`, `0`, `S` | Perbesar/perkecil split, reset, simpan workspace |
+| `p`, `t`, `T`, `w`, `W` | Ubah prioritas, jatuh tempo hari ini, besok, Senin, Sabtu |
+| `A`, `E`, `D` | Buat project, edit/hapus project atau label terpilih |
+| Tab / Shift+Tab | Pilih project berikut/sebelumnya di dialog task atau parent saat membuat project |
+| Enter / Esc di dialog | Simpan/konfirmasi atau tutup |
+| `/`, `r`, `G L` | Cari di cache, sinkronkan, lihat log |
+| `?` / `h`, `q` | Bantuan, keluar |
+
+Klik memilih baris; roda mouse mengubah pilihan di panel di bawah pointer. Pilihan project berputar kembali ke awal. Saat membuat task, gunakan Inbox untuk tanpa project khusus. Parent project baru dapat dipilih dari project root non-Inbox. Task yang punya label sendiri tetap bisa ditemukan meski parent tidak berlabel. Subtask muncul di bawah parent yang sesuai, atau sebagai baris sendiri jika parent di luar hasil atau di grup tanggal lain.
+
+**Tanpa token atau koneksi:** `minimalist --debug` membuka cache lokal saja. `R` memuat ulang cache. Sinkronisasi dan perubahan remote diblokir. Jika belum pernah sync, cache bisa kosong. Mode ini tetap dapat membuat/memigrasikan database lokal.
+
+## Autostart Hyprland (opsional)
+
+Salin **salah satu** contoh berikut ke konfigurasi aktif. Installer tidak mengubah konfigurasi Hyprland. Ganti `3` dengan workspace tujuan; hapus `silent` jika ingin berpindah ke sana. Contoh juga tersedia di `packaging/` dan `/usr/share/doc/minimalist/`.
+
+**Hyprlang tradisional** (`hyprland.conf`):
+
+```ini
+exec-once = [workspace 3 silent] minimalist-launch
 ```
 
-## Configuration
+**Lua** (`hyprland.lua` pada versi dengan API `hl`):
 
-Terminalist supports customization via TOML configuration files.
-
-```bash
-# Generate a default config file with all available options
-terminalist --generate-config
+```lua
+hl.on("hyprland.start", function()
+    hl.exec_cmd("minimalist-launch", { workspace = "3 silent" })
+end)
 ```
 
-This creates a config file at `~/.config/terminalist/config.toml`.
+Launcher memilih `MINIMALIST_TERMINAL`, lalu `TERMINAL`, lalu mencari Foot, Alacritty, WezTerm, Kitty, Ghostty atau xterm. Gunakan **nama executable saja**, tanpa flag. Contoh: ganti `minimalist-launch` pada baris perintah dengan `env MINIMALIST_TERMINAL=wezterm minimalist-launch`. Emulator lain menggunakan `-e minimalist`; jika sintaks berbeda gunakan wrapper sendiri. Aturan workspace peluncuran bisa tidak berlaku untuk terminal yang memakai ulang proses lama; gunakan proses terminal baru atau aturan window khusus emulator tersebut.
 
-📖 **See [Configuration Guide](docs/CONFIGURATION.md) for detailed configuration options.**
+Launcher memakai `flock` dan penanda di `$XDG_RUNTIME_DIR` per instance Hyprland, sehingga dua pemanggilan launcher tidak membuka dua jendela. Jangan sekaligus menjalankan perintah langsung atau unit autostart lain. Untuk membuka lagi secara manual jalankan `minimalist` di terminal. Untuk menonaktifkan autostart, hapus baris `exec-once` atau blok `hl.on` di atas. Logout/login untuk menguji sesi baru; reload konfigurasi bukan startup.
 
-## Quick Start Controls
+## Troubleshooting
 
-Essential keyboard shortcuts to get started:
+- **Autostart tidak terlihat:** uji `minimalist` di terminal, lalu periksa `command -v minimalist minimalist-launch`, environment sesi dan workspace tujuan. Coba `MINIMALIST_TERMINAL=foot minimalist-launch` sekali di sesi Hyprland baru.
+- **Token ditolak:** periksa lokasi XDG dan `chmod 600 ~/.config/minimalist/token` untuk lokasi default. Environment yang sudah kedaluwarsa mengalahkan file.
+- **Sync gagal:** cache terakhir dipertahankan jika fetch gagal, termasuk fetch section. Periksa koneksi dan `G L`, lalu `r`. Jangan bagikan log lama yang mungkin berisi data pribadi.
+- **Tab tidak bergerak:** pastikan sudah ada project non-Inbox. Jalankan `minimalist --debug`, buka `a`, tekan Tab, Shift+Tab, lalu Esc dan `G L`. Cari `input` dan `render selector:`. Jika tidak ada `input`, periksa binding compositor, terminal atau multiplexer. Ctrl+I umumnya mengirim byte yang sama dengan Tab; coba ↓ lalu → sebagai jalur independen. Gunakan `b` untuk memberi ruang task pada terminal sempit.
+- **Terminal tertinggal setelah penghentian paksa:** jalankan `reset`. Cleanup normal dan panic unwinding tidak dapat menangani SIGKILL.
 
-| Key | Action |
-|-----|--------|
-| `j/k` | Navigate tasks up/down |
-| `J/K` | Navigate projects up/down |
-| `Space` | Complete task |
-| `a` | Create new task |
-| `/` | Search tasks |
-| `b` | Toggle sidebar |
-| `r` | Sync with Todoist |
-| `?` | Show help panel |
-| `q` | Quit |
-
-📖 **See [Complete Keyboard Shortcuts](docs/KEYBOARD_SHORTCUTS.md) for all available controls and interface details.**
-
-## How It Works
-
-Terminalist uses a smart sync mechanism:
-- **Fast Startup**: Cached data from the last run is shown instantly while the sync runs
-- **Startup Sync**: Syncs with Todoist once on startup, in the background
-- **Periodic Sync**: Re-syncs every `auto_sync_interval_minutes` (5 by default, `0` disables it)
-- **Manual Sync**: Press `r` to force refresh from Todoist
-- **Real-time Updates**: Create, modify, and delete tasks/projects immediately
-
-📖 **See [Architecture Guide](docs/ARCHITECTURE.md) for technical details.**
-
-## Contributing
-
-Contributions are welcome! See [Development Guide](docs/DEVELOPMENT.md) for setup instructions and coding standards.
-
-## License
-
-This project is open source. Feel free to modify and use as needed.
+[Shortcut lengkap](docs/KEYBOARD_SHORTCUTS.md) · [Arsitektur](docs/ARCHITECTURE.md) · [Pengembangan](docs/DEVELOPMENT.md) · [Lisensi MIT](LICENSE)

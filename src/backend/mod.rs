@@ -6,6 +6,7 @@
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 
+pub mod account;
 pub(crate) mod factory;
 pub(crate) mod todoist;
 
@@ -38,6 +39,7 @@ pub struct BackendProject {
     pub name: String,
     pub is_favorite: bool,
     pub is_inbox: bool,
+    pub color: Option<String>,
     pub order_index: i32,
     pub parent_remote_id: Option<String>,
 }
@@ -142,6 +144,9 @@ pub struct UpdateLabelArgs {
 /// task management services (Todoist, TickTick, GitHub, etc.).
 #[async_trait]
 pub trait Backend: Send + Sync {
+    async fn account(&self, _request: account::Request) -> Result<account::Response, String> {
+        Err("Account data unavailable on this backend".into())
+    }
     // Sync operations - fetch all data
     async fn fetch_projects(&self) -> Result<Vec<BackendProject>, BackendError>;
     async fn fetch_tasks(&self) -> Result<Vec<BackendTask>, BackendError>;

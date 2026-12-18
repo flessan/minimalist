@@ -1,5 +1,5 @@
+use minimalist::ui::components::scrollbar_helper::ScrollbarHelper;
 use ratatui::layout::Rect;
-use terminalist::ui::components::scrollbar_helper::ScrollbarHelper;
 
 #[test]
 fn test_scrollbar_detection() {

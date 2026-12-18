@@ -54,16 +54,29 @@ impl SyncService {
             .await
             .context("Failed to detach cached project hierarchy")?;
 
+        // Keep locally hidden rows for undo while their project still exists.
+        use sea_orm::{QuerySelect, QueryTrait};
+        let live_projects = project::Entity::find()
+            .select_only()
+            .column(project::Column::Uuid)
+            .filter(project::Column::RemoteId.is_in(projects.iter().map(|p| p.remote_id.as_str())))
+            .into_query();
         task::Entity::delete_many()
+            .filter(
+                sea_orm::Condition::any()
+                    .add(task::Column::ProjectUuid.not_in_subquery(live_projects))
+                    .add(
+                        sea_orm::Condition::all()
+                            .add(task::Column::IsDeleted.eq(false))
+                            .add(task::Column::IsCompleted.eq(false)),
+                    ),
+            )
             .filter(task::Column::BackendUuid.eq(self.backend_uuid))
             .filter(task::Column::RemoteId.is_not_in(tasks.iter().map(|task| task.remote_id.as_str())))
             .exec(&transaction)
             .await
             .context("Failed to drop tasks missing from the snapshot")?;
-        // An empty section list is ambiguous: `sync` turns a failed section fetch into an
-        // empty slice and carries on, so treat it as "nothing to reconcile". Every other
-        // fetch aborts the sync on failure, where empty honestly means empty.
-        if !sections.is_empty() {
+        {
             section::Entity::delete_many()
                 .filter(section::Column::BackendUuid.eq(self.backend_uuid))
                 .filter(section::Column::RemoteId.is_not_in(sections.iter().map(|s| s.remote_id.as_str())))
@@ -187,6 +200,7 @@ impl SyncService {
                 name: ActiveValue::Set(backend_project.name.clone()),
                 is_favorite: ActiveValue::Set(backend_project.is_favorite),
                 is_inbox_project: ActiveValue::Set(backend_project.is_inbox),
+                color: ActiveValue::Set(backend_project.color.clone()),
                 order_index: ActiveValue::Set(backend_project.order_index),
                 parent_uuid: ActiveValue::Set(None),
             };
@@ -198,6 +212,7 @@ impl SyncService {
                         project::Column::Name,
                         project::Column::IsFavorite,
                         project::Column::IsInboxProject,
+                        project::Column::Color,
                         project::Column::OrderIndex,
                         project::Column::ParentUuid,
                     ])
@@ -441,21 +456,6 @@ impl SyncService {
         Ok(())
     }
 
-    /// Look up remote_id from local task UUID (with automatic locking).
-    ///
-    /// # Arguments
-    /// * `task_uuid` - Local task UUID
-    ///
-    /// # Returns
-    /// Remote task ID for remote backend
-    ///
-    /// # Errors
-    /// Returns error if task with given UUID doesn't exist locally
-    pub(super) async fn get_task_remote_id(&self, task_uuid: &Uuid) -> Result<String> {
-        let storage = self.storage.lock().await;
-        TaskRepository::get_remote_id(&storage.conn, task_uuid).await
-    }
-
     /// Look up remote_id from local project UUID (with automatic locking).
     ///
     /// # Arguments
@@ -499,7 +499,7 @@ mod tests {
 
     /// A sync service over a throwaway database file, with its backend row already present.
     async fn test_service(label: &str) -> (PathBuf, Arc<Mutex<LocalStorage>>, SyncService) {
-        let db_path = std::env::temp_dir().join(format!("terminalist-{label}-{}.db", Uuid::new_v4()));
+        let db_path = std::env::temp_dir().join(format!("minimalist-{label}-{}.db", Uuid::new_v4()));
         let storage = LocalStorage::new_at(db_path.clone()).await.unwrap();
         let backend_uuid = Uuid::new_v4();
 
@@ -530,6 +530,7 @@ mod tests {
             name: format!("Project {remote_id}"),
             is_favorite: false,
             is_inbox: false,
+            color: Some("berry_red".into()),
             order_index,
             parent_remote_id: None,
         }
@@ -688,10 +689,9 @@ mod tests {
         teardown(db_path, storage).await;
     }
 
-    /// `sync` turns a failed section fetch into an empty slice, so an empty section list
-    /// cannot be read as "the remote has no sections".
+    // Only successful snapshots reach storage.
     #[tokio::test]
-    async fn empty_section_list_leaves_cached_sections_alone() {
+    async fn successful_empty_section_list_removes_cached_sections() {
         let (db_path, storage, service) = test_service("empty-sections").await;
 
         let section = BackendSection {
@@ -712,9 +712,60 @@ mod tests {
                 .unwrap();
 
             let sections = SectionRepository::get_all(&storage.conn).await.unwrap();
-            assert_eq!(sections.len(), 1);
+            assert!(sections.is_empty());
         }
 
         teardown(db_path, storage).await;
+    }
+
+    #[tokio::test]
+    async fn labeled_child_loads_without_unlabeled_parent() {
+        let (path, storage, service) = test_service("badge").await;
+        let mut child = task("child", "p", Some("parent"));
+        child.labels = vec!["urgent".into()];
+        child.due_date = Some(crate::utils::datetime::format_date_with_offset(1));
+        let label = crate::backend::BackendLabel {
+            remote_id: "label".into(),
+            name: "urgent".into(),
+            is_favorite: false,
+            order_index: 1,
+        };
+        {
+            let db = storage.lock().await;
+            service
+                .store_snapshot(
+                    &db,
+                    &[project("p", 1)],
+                    &[label],
+                    &[],
+                    &[task("parent", "p", None), child],
+                )
+                .await
+                .unwrap();
+        }
+        let labels = service.get_labels().await.unwrap();
+        let tasks = service.get_tasks_with_label(labels[0].uuid).await.unwrap();
+        assert_eq!(tasks.len(), 1);
+        assert_eq!(tasks[0].remote_id, "child");
+        let links = service.task_links().await.unwrap();
+        assert_eq!(links[0].task_uuid, tasks[0].uuid);
+        assert_eq!(links[0].label_uuid, labels[0].uuid);
+        assert_eq!(service.child_names().await.unwrap().len(), 1);
+        assert_eq!(service.get_tasks_for_tomorrow().await.unwrap().len(), 1);
+        for deleted in [false, true] {
+            let mut row: task::ActiveModel = tasks[0].clone().into();
+            row.is_completed = ActiveValue::Set(!deleted);
+            row.is_deleted = ActiveValue::Set(deleted);
+            TaskRepository::update(&storage.lock().await.conn, row).await.unwrap();
+            assert!(service.child_names().await.unwrap().is_empty());
+            assert!(service.get_tasks_for_tomorrow().await.unwrap().is_empty());
+            assert!(service.get_tasks_with_label(labels[0].uuid).await.unwrap().is_empty());
+        }
+
+        assert_eq!(
+            service.get_projects().await.unwrap()[0].color.as_deref(),
+            Some("berry_red")
+        );
+        teardown(path, storage).await;
     }
 }

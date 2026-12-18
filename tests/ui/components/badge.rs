@@ -1,4 +1,4 @@
-use terminalist::ui::components::badge::*;
+use minimalist::ui::components::badge::*;
 
 #[test]
 fn test_create_paren_badge() {

@@ -1,7 +1,7 @@
 //! AppState is a plain data holder, so there is little to check beyond the one
 //! default that matters: starting up "loading" would paint a spinner forever.
 
-use terminalist::ui::app_component::AppState;
+use minimalist::ui::app_component::AppState;
 
 #[test]
 fn test_app_state_default() {
@@ -14,8 +14,8 @@ fn test_app_state_default() {
 /// the sidebar selection naming something that no longer exists.
 #[test]
 fn selection_is_live_only_while_its_project_exists() {
-    use terminalist::entities::project;
-    use terminalist::ui::core::SidebarSelection;
+    use minimalist::entities::project;
+    use minimalist::ui::core::SidebarSelection;
     use uuid::Uuid;
 
     let uuid = Uuid::new_v4();
@@ -32,6 +32,7 @@ fn selection_is_live_only_while_its_project_exists() {
         name: "Project".to_string(),
         is_favorite: false,
         is_inbox_project: false,
+        color: None,
         order_index: 0,
         parent_uuid: None,
     }];

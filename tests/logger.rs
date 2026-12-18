@@ -1,4 +1,4 @@
-use terminalist::logger;
+use minimalist::logger;
 
 #[test]
 fn test_log_file_path() {
@@ -6,5 +6,5 @@ fn test_log_file_path() {
     let path = logger::get_log_file_path();
     assert!(path.is_ok());
     let path = path.unwrap();
-    assert!(path.to_string_lossy().contains("terminalist.log"));
+    assert!(path.to_string_lossy().contains("minimalist.log"));
 }

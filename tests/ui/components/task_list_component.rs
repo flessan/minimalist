@@ -1,7 +1,7 @@
-use terminalist::entities::{project, section, task};
-use terminalist::ui::components::task_list_item_component::TaskListItemType;
-use terminalist::ui::components::TaskListComponent;
-use terminalist::ui::core::SidebarSelection;
+use minimalist::entities::{project, section, task};
+use minimalist::ui::components::task_list_item_component::TaskListItemType;
+use minimalist::ui::components::TaskListComponent;
+use minimalist::ui::core::SidebarSelection;
 use uuid::Uuid;
 
 #[test]
@@ -18,6 +18,7 @@ fn project_model(uuid: Uuid) -> project::Model {
         name: "Project".to_string(),
         is_favorite: false,
         is_inbox_project: false,
+        color: None,
         order_index: 0,
         parent_uuid: None,
     }
@@ -137,4 +138,70 @@ fn test_select_task_re_anchors_the_cursor_after_a_reload() {
 
     component.select_task(second_uuid);
     assert_eq!(component.get_selected_task().map(|task| task.uuid), Some(second_uuid));
+}
+
+#[test]
+fn filtered_subtrees_keep_visible_descendants_once() {
+    let p = Uuid::new_v4();
+    for (view, offset) in [
+        (SidebarSelection::Today, 0),
+        (SidebarSelection::Tomorrow, 1),
+        (SidebarSelection::Upcoming, 4),
+        (SidebarSelection::Label(Uuid::new_v4()), 0),
+    ] {
+        let mut child = task_model(p, None, "child");
+        child.parent_uuid = Some(Uuid::new_v4());
+        child.due_date = Some(minimalist::utils::datetime::format_date_with_offset(offset));
+        let mut nested = task_model(p, None, "nested");
+        nested.parent_uuid = Some(child.uuid);
+        nested.due_date = child.due_date.clone();
+        let mut list = TaskListComponent::new();
+        list.update_data(vec![nested, child], vec![], vec![], vec![], view);
+        assert_eq!(rendered_task_contents(&list), ["child", "nested"]);
+        assert!(list.items.iter().any(|i| matches!(i,TaskListItemType::Task(t) if t.depth==1)));
+    }
+}
+
+#[test]
+fn upcoming_promotes_child_to_its_own_date() {
+    let p = Uuid::new_v4();
+    let mut parent = task_model(p, None, "later");
+    parent.due_date = Some(minimalist::utils::datetime::format_date_with_offset(3));
+    let mut child = task_model(p, None, "earlier");
+    child.parent_uuid = Some(parent.uuid);
+    child.due_date = Some(minimalist::utils::datetime::format_today());
+    let mut list = TaskListComponent::new();
+    list.update_data(vec![parent, child], vec![], vec![], vec![], SidebarSelection::Upcoming);
+    assert_eq!(rendered_task_contents(&list), ["earlier", "later"]);
+}
+
+#[test]
+fn label_badge_obeys_display_switch() {
+    use minimalist::ui::core::Component;
+    use ratatui::{backend::TestBackend, Terminal};
+    let task = task_model(Uuid::new_v4(), None, "Research");
+    let label = minimalist::entities::label::Model {
+        uuid: Uuid::new_v4(),
+        backend_uuid: Uuid::nil(),
+        name: "urgent".into(),
+        remote_id: "1".into(),
+        is_favorite: false,
+        order_index: 1,
+    };
+    let mut list = TaskListComponent::new();
+    list.badges = std::sync::Arc::new([(task.uuid, vec![label.clone()])].into());
+    list.update_data(
+        vec![task],
+        vec![],
+        vec![],
+        vec![label.clone()],
+        SidebarSelection::Label(label.uuid),
+    );
+    let mut term = Terminal::new(TestBackend::new(90, 10)).unwrap();
+    for enabled in [true, false] {
+        list.display_config.show_labels = enabled;
+        term.draw(|f| list.render(f, f.area())).unwrap();
+        let screen: String = term.backend().buffer().content().iter().map(|c| c.symbol()).collect();
+        assert_eq!(screen.contains("@urgent"), enabled);
+    }
 }

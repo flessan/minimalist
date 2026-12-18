@@ -1,5 +1,5 @@
 use chrono::{DateTime, Local, NaiveDate, Weekday};
-use terminalist::utils::datetime::*;
+use minimalist::utils::datetime::*;
 
 #[test]
 fn test_format_ymd() {

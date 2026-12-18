@@ -4,7 +4,12 @@ This document lists all available keyboard shortcuts and TUI controls.
 
 ## Navigation
 
-- **`j/k`** or **`↓/↑`** Navigate between tasks (down/up)
+- **Tab / Shift+Tab** or **Left / Right** Cycle visible panels outside dialogs
+- **v** Toggle full details; Esc returns to the list
+- **m** or **right click** Open the contextual action menu. Choose with arrows and Enter or click a row.
+- **Click** a footer action to invoke it; click a search result to reveal its project and task.
+
+- **`j/k`** or **`↓/↑`** Move in focused panel or scroll details
 - **`J/K`** Navigate between sidebar entries (down/up)
 - **`H`** Collapse the folder under the sidebar cursor
 - **`L`** Expand the folder under the sidebar cursor
@@ -12,10 +17,13 @@ This document lists all available keyboard shortcuts and TUI controls.
 
 ## Task Management
 
-- **`Space`** or **`Enter`** Toggle the selected task. A pending task is completed, a completed or deleted one is restored.
+- **Space**, **x** or a checkbox click: complete the selected task. **u** reopens the last task completed in this session.
+- **Enter** expands or closes task details. When navigation has focus it returns to the list.
+- **z** cycles layouts, **i** toggles the inspector. **+**/**-** adjust the focused split. **0** resets layout and **S** saves it separately from config.toml.
+- **[** / **]** cycle focus. Alt+Up/Down select master/inspector in master-stack mode.
 - **`a`** Create new task
 - **`e`** Edit selected task
-- **`d`** or **`Delete`** Delete selected task (with confirmation). A deleted task is restored instead.
+- **`d`** or **`Delete`** Delete selected task (with confirmation).
 - **`p`** Cycle task priority
 - **`t`** Set task due date to today
 - **`T`** Set task due date to tomorrow
@@ -32,8 +40,9 @@ This document lists all available keyboard shortcuts and TUI controls.
 
 - **`b`** Toggle sidebar visibility
 - **`/`** Open task search dialog (search across all tasks)
-- **`r`** Force sync with Todoist
-- **`G`** Open the log dialog
+- **`r`** Force sync with Todoist (online only)
+- **`G L`** Open the log dialog
+- **`,`** Account menu. See [application shortcuts](ACCOUNT.md) for settings, reports and integrations.
 - **`?`** or **`h`** Toggle help panel
 - **`q`** Quit the application
 - **`Esc`** Close the dialog on screen. With no dialog open, quit the application.
@@ -42,11 +51,13 @@ This document lists all available keyboard shortcuts and TUI controls.
 
 ## Dialogs
 
-- **`Enter`** Confirm. In the search dialog, close it.
+- **`Enter`** Confirm. Search: choose a result with Up/Down, then Enter to reveal it. Enter without a selection closes the dialog.
 - **`Esc`** Cancel and close
-- **`Tab`** Cycle the project of a task in the task create and edit dialogs, or the parent project in the project creation dialog
+- **`Tab`** or **`Shift+Tab`** Cycle forward or backward through the project of a task in the task create and edit dialogs, or the parent project in the project creation dialog
 - **Type** In the search dialog, filter all tasks by content as you type
-- **`Left/Right`** Move the cursor in the input field
+- **`Left/Right`** Move the cursor in text, or cycle projects when the selector is active. Down focuses the selector, Up returns to text.
+- **PgUp/PgDn** Change the due date when creating a task.
+- **Ctrl+I** Alternative to Tab in the selector.
 - **`Backspace/Delete`** Edit the input field
 
 ## Help Panel Scrolling
@@ -57,25 +68,24 @@ This document lists all available keyboard shortcuts and TUI controls.
 ## Interface Layout
 
 ### Layout Structure
-- **Main Area**: Sidebar (views, projects, labels) | Tasks list (main area) - side by side
+- **Main Area**: Sidebar (views, projects, labels) | Tasks list | Details (when space permits)
 
 ### Components
 - **Sidebar (Left)**: Today, Tomorrow and Upcoming views, then a hierarchical display of all Todoist projects and labels
   - Configurable width via `sidebar_width` in config
   - Hidden and shown with `b`, and `sidebar_visible` sets the state at startup
-  - Long project names are automatically truncated with ellipsis (…)
   - Parent-child relationships clearly shown
 - **Tasks List (Right)**: Shows tasks for the currently selected sidebar entry
   - Takes remaining width after the sidebar
   - Displays task content, priority, labels, and status
 - **Help Panel**: Modal overlay accessible with `?` or `h`
-- **Sync Toast**: Sync progress is shown in a corner toast, it does not block the interface
+- **Sync Toast**: Sync progress is shown in the status row, it does not block the interface
 
 ### Task Display Features
 Tasks are displayed with:
-- **Status Icons**: ☐ (pending), ☒ (completed), ✗ (deleted)
+- **Status Icons**: ○ (active), ✓ (saving completion)
 - **Priority Flags**: a coloured flag before the content - ⚑ red (P1, urgent), ⚑ orange (P2, high), ⚑ blue (P3, medium), ⚐ white (P4, normal).
 - **Label Badges**: Colored badges showing task labels
 - **Task Content**: Truncated to fit the display width
 - **Completion Visual**: Completed tasks appear dimmed
-- **Interactive**: Press Space or Enter to toggle completion
+- **Interactive**: Click the checkbox to complete, or the title to select

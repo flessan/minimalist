@@ -1,4 +1,4 @@
-//! Reusable UI components for the Terminalist application.
+//! Reusable UI components for the Minimalist application.
 //!
 //! This module contains a collection of composable UI components that can be
 //! combined to create the complete user interface. Each component implements

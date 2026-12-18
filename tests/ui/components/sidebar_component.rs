@@ -1,7 +1,7 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use terminalist::entities::project;
-use terminalist::ui::components::SidebarComponent;
-use terminalist::ui::core::{actions::Action, Component, SidebarSelection};
+use minimalist::entities::project;
+use minimalist::ui::components::SidebarComponent;
+use minimalist::ui::core::{actions::Action, Component, SidebarSelection};
 use uuid::Uuid;
 
 fn project_model(name: &str) -> project::Model {
@@ -12,6 +12,7 @@ fn project_model(name: &str) -> project::Model {
         name: name.to_string(),
         is_favorite: false,
         is_inbox_project: false,
+        color: None,
         order_index: 0,
         parent_uuid: None,
     }
@@ -38,4 +39,26 @@ fn selection_follows_its_project_across_a_reorder() {
         matches!(previous, Action::NavigateToSidebar(SidebarSelection::Project(uuid)) if uuid == alpha.uuid),
         "expected the cursor to still be on Beta, got {previous:?}"
     );
+}
+
+#[test]
+fn project_color_is_opt_in() {
+    use ratatui::{backend::TestBackend, style::Color, Terminal};
+    let mut project = project_model("Design");
+    project.color = Some("berry_red".into());
+    let mut sidebar = SidebarComponent::new();
+    sidebar.update_data(vec![project], vec![]);
+    let mut term = Terminal::new(TestBackend::new(32, 10)).unwrap();
+    for enabled in [false, true] {
+        sidebar.show_project_colors = enabled;
+        term.draw(|f| sidebar.render(f, f.area())).unwrap();
+        assert_eq!(
+            term.backend()
+                .buffer()
+                .content()
+                .iter()
+                .any(|c| c.fg == Color::Rgb(184, 37, 95)),
+            enabled
+        );
+    }
 }

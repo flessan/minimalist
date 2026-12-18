@@ -1,8 +1,7 @@
 use crate::theme::Theme;
 use ratatui::{
-    layout::Alignment,
     style::{Color, Modifier, Style},
-    text::{Line, Span},
+    text::Line,
     widgets::{Block, BorderType, Borders, Paragraph},
 };
 
@@ -10,9 +9,9 @@ use ratatui::{
 pub fn create_dialog_block<'a>(title: &'a str, theme_color: Color) -> Block<'a> {
     Block::default()
         .borders(Borders::ALL)
-        .border_type(BorderType::Rounded)
+        .border_type(BorderType::Thick)
+        .title_style(Style::default().bg(theme_color).fg(Color::Black).add_modifier(Modifier::BOLD))
         .title(title)
-        .title_style(Style::default().fg(theme_color).add_modifier(Modifier::BOLD))
         .style(Style::default().fg(theme_color))
 }
 
@@ -44,39 +43,28 @@ pub fn create_selection_paragraph(value: String, field_title: &str, theme: &Them
         .title_style(Style::default().fg(theme.text))
         .style(Style::default().fg(theme.border_dim));
 
-    Paragraph::new(value).block(block).style(Style::default().fg(theme.text))
+    let active = field_title.contains("[active]");
+    Paragraph::new(format!("› {value}")).block(block).style(if active {
+        theme.pane_title(true)
+    } else {
+        Style::default().fg(theme.info).add_modifier(Modifier::BOLD)
+    })
 }
 
-/// Instruction shortcut definition: (key, color, description)
-pub type InstructionShortcut = (&'static str, Color, &'static str);
-
-/// Creates a paragraph with color-coded instruction shortcuts
-pub fn create_instructions_paragraph<'a>(instructions: &[InstructionShortcut], theme: &Theme) -> Paragraph<'a> {
-    let mut instruction_text = Vec::new();
-    for (key, color, desc) in instructions {
-        instruction_text.push(Span::styled(
-            *key,
-            Style::default().fg(*color).add_modifier(Modifier::BOLD),
-        ));
-        instruction_text.push(Span::styled(*desc, Style::default().fg(theme.border_dim)));
+/// Keep the caret inside the input, including when typing double-width characters.
+pub fn draw_input(
+    frame: &mut ratatui::Frame,
+    area: ratatui::layout::Rect,
+    paragraph: Paragraph<'_>,
+    text: &str,
+    cursor: usize,
+) {
+    if area.width < 3 || area.height < 3 {
+        return;
     }
-
-    Paragraph::new(Line::from(instruction_text)).alignment(Alignment::Center)
-}
-
-/// Common instruction shortcuts used across dialogs
-pub mod shortcuts {
-    use super::*;
-
-    pub fn separator(theme: &Theme) -> InstructionShortcut {
-        (" • ", theme.border_dim, "")
-    }
-
-    pub fn esc_cancel(theme: &Theme) -> InstructionShortcut {
-        ("Esc", theme.danger, " Cancel")
-    }
-
-    pub fn tab_select(theme: &Theme) -> InstructionShortcut {
-        ("Tab", theme.info, " Select")
-    }
+    let prefix: String = text.chars().take(cursor).collect();
+    let cells = u16::try_from(Line::from(prefix).width()).unwrap_or(u16::MAX);
+    let scroll = cells.saturating_sub(area.width - 3);
+    frame.render_widget(paragraph.scroll((0, scroll)), area);
+    frame.set_cursor_position((area.x + 1 + (cells - scroll), area.y + 1));
 }

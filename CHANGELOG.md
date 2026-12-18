@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Added the account menu, application key sequences, live settings and isolated JSON preferences.
+- Added v1 profile, statistics and team actions, local exports and confirmation-based external helpers.
+- Added tiling layouts, focus navigation, resizable splits, active task filtering and completion undo.
+
+- Minimalist fork: new binary and XDG paths, cache migration, token-free offline mode, Arch package and Hyprland launcher.
+- Fixed label badges, filtered subtrees, ordering, section snapshots, dialog project selection and terminal cleanup.
+
+Earlier entries describe the upstream release history, not distribution channels for this fork.
+
 ## [0.6.1] - 2026-11-23
 
 ### Fixed
@@ -26,7 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Periodic auto-sync** - `auto_sync_interval_minutes` is honoured at last. Defaults to 5 minutes, `0` keeps syncing manual.
 
 ### Changed
-- **Cache kept between runs** - Terminalist opens on the last synced data instead of an empty screen, and a failed sync leaves that data in place.
+- **Cache kept between runs** - Minimalist opens on the last synced data instead of an empty screen, and a failed sync leaves that data in place.
 - **Faster syncing** - Projects, tasks, labels and sections are fetched concurrently.
 - **Sync status toast** - The blocking sync dialog became a toast.
 - **Rust 1.94 to build from source** - Up from 1.80. Building and packaging only.
@@ -88,7 +97,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Enhanced Scrolling** - Added scrollbars to sidebar and task list with mouse scroll support and visual scroll indicators
 - **Clickable Task Selection** - Task list items are now clickable for easier task selection
 - **Sidebar Item Component** - Created dedicated component for sidebar items with better abstraction
-- **Matrix Chat Channel** - Added Matrix channel for community discussion (#terminalist:matrix.doxin.net)
+- **Matrix Chat Channel** - Added Matrix channel for community discussion (#minimalist:matrix.doxin.net)
 - **AUR Package** - Official Arch User Repository package with PKGBUILD
 
 ### Changed

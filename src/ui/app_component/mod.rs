@@ -1,5 +1,7 @@
 pub mod actions;
+mod center;
 pub(crate) mod keys;
+mod panels;
 pub(crate) mod state;
 
 use crate::config::Config;
@@ -45,16 +47,16 @@ pub struct AppComponent {
 
     // Simple UI state
     should_quit: bool,
+    connection_failed: bool,
     active_sync_task: Option<TaskId>,
     is_initial_sync: bool,
     last_sync_attempt: Option<Instant>,
     toast: Option<Toast>,
 
-    // Layout state
     sidebar_visible: bool,
-    sidebar_width: u16,
-    screen_width: u16,
-    screen_height: u16,
+    undo: Option<Uuid>,
+    workspace: panels::Workspace,
+    center: center::Center,
 }
 
 impl AppComponent {
@@ -69,6 +71,12 @@ impl AppComponent {
         };
 
         let mut dialog = DialogComponent::new();
+        dialog.keys = config.keybindings.clone();
+        if !config.shortcut_warnings.is_empty() {
+            dialog.update(Action::ShowDialog(DialogType::Info(
+                config.shortcut_warnings.join("\n"),
+            )));
+        }
         if let Some(message) = theme::format_warnings(&theme_warnings) {
             dialog.update(Action::ShowDialog(DialogType::Info(message)));
         }
@@ -82,15 +90,16 @@ impl AppComponent {
             task_manager,
             background_action_rx,
             sidebar_visible: config.ui.sidebar_visible,
+            center: center::Center::new(&config),
+            undo: None,
             config,
             should_quit: false,
+            connection_failed: false,
             active_sync_task: None,
             is_initial_sync: false,
             last_sync_attempt: None,
             toast: None,
-            sidebar_width: 30, // Default width
-            screen_width: 100, // Default width
-            screen_height: 50, // Default height
+            workspace: Default::default(),
         }
     }
 
@@ -110,7 +119,8 @@ impl AppComponent {
 
     /// Trigger initial sync on startup (unless in debug mode)
     pub fn trigger_initial_sync(&mut self) {
-        if self.sync_service.is_debug_mode() {
+        if self.sync_service.is_debug_mode() || !self.config.preferences.startup_sync {
+            self.last_sync_attempt = Some(Instant::now());
             info!("AppComponent: Skipping initial sync (debug mode)");
             // In debug mode, just load existing data from database
             self.is_initial_sync = true;
@@ -161,11 +171,20 @@ impl AppComponent {
     /// Update all components with current data
     fn sync_component_data(&mut self) {
         // Update sidebar
-        self.sidebar.update_data(self.state.projects.clone(), self.state.labels.clone());
         self.sidebar.selection = self.state.sidebar_selection;
+        self.sidebar.plain_icons = self.config.ui.icon_mode == "plain";
+        self.task_list.keys = self.config.keybindings.clone();
+        self.sidebar.show_project_colors = self.config.display.show_project_colors;
+        self.sidebar.update_data(self.state.projects.clone(), self.state.labels.clone());
         self.sidebar.update_theme(self.config.theme.clone());
 
         // Update task list
+        self.config.display.plain_icons = self.config.ui.icon_mode == "plain";
+        self.task_list.spacious = self.config.preferences.spacious_rows;
+        self.task_list.strong_selection = self.config.preferences.strong_selection;
+        self.task_list.confirm_delete = self.config.preferences.confirm_delete;
+        self.task_list.checkboxes = self.config.preferences.checkboxes;
+        self.task_list.offline = self.sync_service.is_debug_mode();
         self.task_list.update_display_config(self.config.display.clone());
         self.task_list.update_theme(self.config.theme.clone());
         self.task_list.update_data(
@@ -193,7 +212,9 @@ impl AppComponent {
     /// on every tick. It stays `None` in debug mode, where no sync ever runs.
     fn auto_sync_due(&self) -> bool {
         let interval = Duration::from_secs(self.config.sync.auto_sync_interval_minutes * 60);
-        !interval.is_zero()
+        !self.sync_service.is_debug_mode()
+            && self.config.preferences.automatic
+            && !interval.is_zero()
             && self.active_sync_task.is_none()
             && self.last_sync_attempt.is_some_and(|at| at.elapsed() >= interval)
     }
@@ -207,6 +228,23 @@ impl AppComponent {
 
     /// Hands an operation to the background task manager.
     fn spawn(&mut self, operation: Operation) {
+        if self.sync_service.is_debug_mode() {
+            self.toast = Some(Toast::error(
+                "Offline: restart without --debug to make changes",
+                &self.config.theme,
+            ));
+            return;
+        }
+        if let Operation::CompleteTask(id) | Operation::DeleteTask(id) | Operation::RestoreTask(id) = &operation {
+            let id = *id;
+            let complete = matches!(operation, Operation::CompleteTask(_));
+            if let std::collections::hash_map::Entry::Vacant(slot) = self.task_list.pending.entry(id) {
+                slot.insert(complete);
+                self.task_manager
+                    .spawn_status(self.sync_service.clone(), operation, id, complete);
+            }
+            return;
+        }
         info!("Background: Spawning task operation '{}'", operation.describe());
         // Deleting the project being viewed would leave the sidebar pointing at nothing.
         let on_success = matches!(operation, Operation::DeleteProject(_))
@@ -263,6 +301,7 @@ impl AppComponent {
     /// Schedule a background task to reload the current view. `kind` travels with the load
     /// and decides what happens to the cursor when it lands.
     fn schedule_data_load(&mut self, kind: LoadKind) {
+        self.state.loading = true;
         let _task_id = self
             .task_manager
             .spawn_data_load(self.sync_service.clone(), self.state.sidebar_selection, kind);
@@ -274,7 +313,6 @@ impl AppComponent {
 
         // Process all available background actions
         while let Ok(action) = self.background_action_rx.try_recv() {
-            info!("Background: Received action {:?}", action);
             actions.push(action);
         }
 
@@ -295,53 +333,9 @@ impl AppComponent {
     /// Process an event through the component hierarchy
     pub async fn handle_event(&mut self, event_type: EventType) -> anyhow::Result<()> {
         let action = match event_type {
-            EventType::Mouse(mouse) => {
-                if !self.dialog.is_visible() {
-                    if self.sidebar_visible && mouse.column < self.sidebar_width {
-                        // Mouse is in sidebar area
-                        let sidebar_area = Rect::new(0, 0, self.sidebar_width, self.screen_height);
-                        self.sidebar.handle_mouse(mouse, sidebar_area)
-                    } else {
-                        // Mouse is in task list area - calculate proper width
-                        let task_list_width = self.screen_width.saturating_sub(self.sidebar_width).max(1);
-                        let task_list_area = Rect::new(self.sidebar_width, 0, task_list_width, self.screen_height);
-                        self.task_list.handle_mouse(mouse, task_list_area)
-                    }
-                } else {
-                    Action::None
-                }
-            }
-            EventType::Key(key) => {
-                // Route keyboard events to components or handle globally
-                if self.dialog.is_visible() {
-                    // Dialog has priority when visible
-                    self.dialog.handle_key_events(key)
-                } else {
-                    // Try sidebar first (for J/K navigation)
-                    let sidebar_action = self.sidebar.handle_key_events(key);
-
-                    if !matches!(sidebar_action, Action::None) {
-                        sidebar_action
-                    } else {
-                        // Then try task list (for j/k and other task operations)
-                        let task_list_action = self.task_list.handle_key_events(key);
-
-                        if !matches!(task_list_action, Action::None) {
-                            task_list_action
-                        } else {
-                            // Finally try global keys
-                            self.handle_global_key(key)
-                        }
-                    }
-                }
-            }
-            EventType::Resize(width, height) => {
-                // Handle terminal resize - update cached dimensions
-                self.sidebar_width = self.calculate_sidebar_width(width);
-                self.screen_width = width;
-                self.screen_height = height;
-                Action::None
-            }
+            EventType::Mouse(mouse) => self.mouse(mouse),
+            EventType::Key(key) => self.key(key),
+            EventType::Resize(_, _) => Action::None,
             EventType::Tick => {
                 // Periodic updates
                 Action::None
@@ -350,6 +344,7 @@ impl AppComponent {
         };
 
         // Process action through component hierarchy
+        self.dialog.context = self.state.sidebar_selection;
         let action = self.dialog.update(action);
         let action = self.sidebar.update(action);
         let action = self.task_list.update(action);
@@ -357,8 +352,8 @@ impl AppComponent {
         // Handle app-level actions
         let _final_action = self.handle_app_action(action).await;
 
-        // Update component data after any changes
-        self.sync_component_data();
+        // DataLoaded owns rebuilding the lists. A keystroke must not reset scrolling
+        // or redraw tasks from the old query under the new selection.
 
         Ok(())
     }
@@ -367,7 +362,12 @@ impl AppComponent {
 impl AppComponent {
     /// Calculate sidebar width based on configured columns
     fn calculate_sidebar_width(&self, screen_width: u16) -> u16 {
-        let sidebar_columns = self.config.ui.sidebar_width;
+        let ui = &self.config.ui;
+        let sidebar_columns = if ui.sidebar_percent == 0 {
+            ui.sidebar_width
+        } else {
+            panels::percent(screen_width, ui.sidebar_percent).clamp(15, 50)
+        };
         let max_sidebar_width = screen_width.saturating_sub(MAIN_AREA_MIN_WIDTH);
         sidebar_columns.min(max_sidebar_width)
     }
@@ -375,12 +375,13 @@ impl AppComponent {
 
 impl Component for AppComponent {
     fn handle_key_events(&mut self, key: KeyEvent) -> Action {
-        // This shouldn't be called directly - use handle_event instead
-        self.handle_global_key(key)
+        // Keep component-level and terminal event dispatch identical.
+        self.key(key)
     }
 
     fn update(&mut self, action: Action) -> Action {
         // Process through component hierarchy
+        self.dialog.context = self.state.sidebar_selection;
         let action = self.dialog.update(action);
         let action = self.sidebar.update(action);
 
@@ -395,35 +396,8 @@ impl Component for AppComponent {
             rect,
         );
 
-        // Create layout: sidebar (configurable width) | task list (remainder)
-        let sidebar_width = if self.sidebar_visible {
-            self.calculate_sidebar_width(rect.width)
-        } else {
-            0
-        };
-
-        // Update cached dimensions for mouse event handling
-        self.sidebar_width = sidebar_width;
-        self.screen_width = rect.width;
-        self.screen_height = rect.height;
-
-        let main_chunks = Layout::horizontal([Constraint::Length(sidebar_width), Constraint::Min(0)]).split(rect);
-
-        // Render components
-        if self.sidebar_visible {
-            self.sidebar.render(f, main_chunks[0]);
-        }
-        self.task_list.render(f, main_chunks[1]);
-
-        // Work in flight outranks whatever the last operation left behind. state.loading
-        // covers a sync from the moment StartSync is handled; is_syncing() covers the two
-        // frames either side of that, before the action lands and after it clears.
-        if self.state.loading || self.is_syncing() {
-            Toast::spinner(UI_LOADING_DATA, &self.config.theme).render(f, main_chunks[1]);
-        } else if let Some(toast) = &self.toast {
-            toast.render(f, main_chunks[1]);
-        }
-
+        self.draw_panels(f, rect);
+        self.draw_center(f, rect);
         // Render dialog on top if visible (includes help dialog)
         if self.dialog.is_visible() {
             self.dialog.render(f, rect);
@@ -444,6 +418,9 @@ impl AppComponent {
         if stale {
             self.toast = None;
         }
-        stale
+        self.poll_center() || stale
+    }
+    pub(crate) fn mouse_enabled(&self) -> bool {
+        self.config.ui.mouse_enabled
     }
 }

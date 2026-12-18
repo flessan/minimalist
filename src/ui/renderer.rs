@@ -15,6 +15,22 @@ use ratatui::{
 };
 use std::io;
 
+// Drop runs on partial setup failures, event-loop errors and panic unwinding.
+struct TerminalGuard<W: io::Write> {
+    mouse: bool,
+    output: W,
+}
+impl<W: io::Write> Drop for TerminalGuard<W> {
+    fn drop(&mut self) {
+        let out = &mut self.output;
+        if self.mouse {
+            let _ = execute!(out, DisableMouseCapture);
+        }
+        let _ = execute!(out, LeaveAlternateScreen);
+        let _ = execute!(out, crossterm::cursor::Show);
+        let _ = disable_raw_mode();
+    }
+}
 /// Enhanced async event loop with proper background task support
 pub async fn run_app(
     sync_service: SyncService,
@@ -23,6 +39,10 @@ pub async fn run_app(
 ) -> anyhow::Result<()> {
     // Setup terminal
     enable_raw_mode()?;
+    let _guard = TerminalGuard {
+        mouse: true,
+        output: io::stdout(),
+    };
     let mut stdout = io::stdout();
     execute!(stdout, EnterAlternateScreen)?;
 
@@ -43,29 +63,25 @@ pub async fn run_app(
     // Start initial sync automatically
     app.trigger_initial_sync();
 
-    let result = run_app_loop(&mut terminal, &mut app).await;
-
-    // Restore terminal
-    disable_raw_mode()?;
-    execute!(terminal.backend_mut(), LeaveAlternateScreen)?;
-
-    // Disable mouse capture only if it was enabled
-    if config.ui.mouse_enabled {
-        execute!(terminal.backend_mut(), DisableMouseCapture)?;
-    }
-
-    terminal.show_cursor()?;
-
-    result
+    run_app_loop(&mut terminal, &mut app).await
 }
 
 async fn run_app_loop<B: Backend>(terminal: &mut Terminal<B>, app: &mut AppComponent) -> anyhow::Result<()>
 where
     B::Error: std::error::Error + Send + Sync + 'static,
 {
+    let mut mouse = app.mouse_enabled();
     let mut needs_render = true;
 
     loop {
+        if app.mouse_enabled() != mouse {
+            mouse = app.mouse_enabled();
+            if mouse {
+                execute!(io::stdout(), EnableMouseCapture)?;
+            } else {
+                execute!(io::stdout(), DisableMouseCapture)?;
+            }
+        }
         // Render when needed
         if needs_render {
             terminal.draw(|f| app.render(f, f.area()))?;
@@ -80,31 +96,29 @@ where
                 app.handle_event(event_result).await?;
                 needs_render = true;
             }
-            EventType::Tick => {
-                // Process background actions on tick (less frequent)
-                let background_actions = app.process_background_actions();
+            EventType::Tick | EventType::Other => {}
+        }
+        {
+            // Drain even during bursts of input; remote completion must not wait for idle.
+            let background_actions = app.process_background_actions();
 
-                for action in background_actions {
-                    // Process action through component hierarchy first
-                    let processed_action = app.update(action);
+            for action in background_actions {
+                // Process action through component hierarchy first
+                let processed_action = app.update(action);
 
-                    // Then handle app-level actions with async support
-                    match app.handle_app_action(processed_action).await {
-                        crate::ui::core::actions::Action::Quit => {
-                            return Ok(());
-                        }
-                        _ => {
-                            needs_render = true;
-                        }
+                // Then handle app-level actions with async support
+                match app.handle_app_action(processed_action).await {
+                    crate::ui::core::actions::Action::Quit => {
+                        return Ok(());
+                    }
+                    _ => {
+                        needs_render = true;
                     }
                 }
-                // Otherwise don't render on every tick, only to sweep away a stale toast.
-                if app.sweep_toast() {
-                    needs_render = true;
-                }
             }
-            EventType::Other => {
-                // Handle other event types if needed
+            // Otherwise don't render on every tick, only to sweep away a stale toast.
+            if app.sweep_toast() {
+                needs_render = true;
             }
         }
 
@@ -115,4 +129,25 @@ where
     }
 
     Ok(())
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    #[test]
+    fn unwind_sends_all_restoration_commands() {
+        let mut output = Vec::new();
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _guard = TerminalGuard {
+                mouse: true,
+                output: &mut output,
+            };
+            panic!("simulated draw failure");
+        }));
+        assert!(result.is_err());
+        let commands = String::from_utf8(output).unwrap();
+        for sequence in ["\x1b[?1000l", "\x1b[?1049l", "\x1b[?25h"] {
+            assert!(commands.contains(sequence));
+        }
+    }
 }

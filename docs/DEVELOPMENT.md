@@ -1,6 +1,6 @@
 # Development Guide
 
-This document contains information for developers contributing to Terminalist.
+This document contains information for developers contributing to Minimalist.
 
 ## Development Setup
 
@@ -82,3 +82,30 @@ versions, so none are repeated here.
 - `toml` - Configuration file parsing
 - `dirs` - Platform-specific directory paths
 - `log` - Logging facade
+
+## Linux integration checks
+
+```sh
+cargo fmt --all -- --check
+cargo clippy --all-targets --all-features -- -D warnings
+cargo test
+cargo build --release --locked
+python3 tests/linux_tui.py
+python3 -m pip install pyte==0.8.2  # use an isolated Python environment
+python3 tests/interaction.py
+bash tests/launcher.sh
+```
+
+The PTY test uses temporary XDG directories, real terminal input bytes and no Todoist account. `packaging/arch/PKGBUILD` is built by a non-root user inside the Arch CI container. The launcher tests substitute executables, not a live compositor.
+
+To inspect demo data without changing your own cache, use an isolated subshell. Quit the first session with `q` before importing:
+
+```sh
+(
+  export XDG_DATA_HOME="$(mktemp -d)"
+  export XDG_CONFIG_HOME="$XDG_DATA_HOME/config"
+  minimalist --debug
+  sqlite3 -bail "$XDG_DATA_HOME/minimalist/minimalist.db" < scripts/demo_data.sql
+  minimalist --debug
+)
+```

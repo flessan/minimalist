@@ -23,21 +23,45 @@ impl LocalStorage {
     fn get_db_path() -> Result<PathBuf> {
         // Always use XDG data directory
         let data_dir = dirs::data_dir().context("Failed to get XDG data directory")?;
-        let app_data_dir = data_dir.join("terminalist");
+        let app_data_dir = data_dir.join("minimalist");
 
         // Create directory if it doesn't exist
         std::fs::create_dir_all(&app_data_dir).context("Failed to create application data directory")?;
 
-        Ok(app_data_dir.join("terminalist.db"))
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&app_data_dir, std::fs::Permissions::from_mode(0o700))?;
+        }
+        Ok(app_data_dir.join("minimalist.db"))
     }
 
     /// Initialize the local storage with the application SQLite database.
     ///
     /// The database is retained between runs and refreshed by the sync layer. Deleting it
-    /// here would invalidate connections held by another running Terminalist process, so a
+    /// here would invalidate connections held by another running Minimalist process, so a
     /// schema change is handled by dropping the cached tables instead. See [`SCHEMA_VERSION`].
     pub async fn new(_debug_mode: bool) -> Result<Self> {
         let db_path = Self::get_db_path()?;
+        let old = dirs::data_dir()
+            .context("Missing data directory")?
+            .join("terminalist/terminalist.db");
+        if !db_path.try_exists()? && old.try_exists()? {
+            // SQLite produces a consistent snapshot including committed WAL entries.
+            let tmp = db_path.with_extension(uuid::Uuid::new_v4().to_string());
+            let source = Database::connect(format!("sqlite:{}?mode=ro", old.display())).await?;
+            let result = source
+                .execute_unprepared(&format!(
+                    "VACUUM INTO '{}'",
+                    tmp.display().to_string().replace('\'', "''")
+                ))
+                .await;
+            let published = result
+                .context("Cannot snapshot legacy cache")
+                .and_then(|_| std::fs::hard_link(&tmp, &db_path).context("Cannot publish migrated cache"));
+            let _ = std::fs::remove_file(tmp);
+            published?;
+        }
         Self::new_at(db_path).await
     }
 
@@ -62,19 +86,20 @@ impl LocalStorage {
 
         let conn = Database::connect(opt).await?;
 
-        // backends.credentials holds the API token in plaintext, so the cache is a credential
-        // file. Best-effort: a filesystem without Unix modes must not block startup.
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            if let Err(e) = std::fs::set_permissions(&db_path, std::fs::Permissions::from_mode(0o600)) {
-                log::warn!("Failed to restrict permissions on {}: {e}", db_path.display());
-            }
+            std::fs::set_permissions(&db_path, std::fs::Permissions::from_mode(0o600))?;
         }
-
         let storage = LocalStorage { conn };
         storage.discard_stale_schema().await?;
         storage.init_schema().await?;
+        storage
+            .conn
+            .execute_unprepared(
+                "UPDATE backends SET credentials = '{}' WHERE backend_type = 'todoist' AND credentials <> '{}'",
+            )
+            .await?;
 
         Ok(storage)
     }
@@ -151,6 +176,20 @@ impl LocalStorage {
             self.conn.execute(&statement).await?;
         }
 
+        // Revision 2 caches predate the optional project color. Preserve their rows.
+        if self
+            .conn
+            .query_one_raw(Statement::from_string(
+                DbBackend::Sqlite,
+                "SELECT 1 FROM pragma_table_info('projects') WHERE name='color'".to_owned(),
+            ))
+            .await?
+            .is_none()
+        {
+            self.conn
+                .execute_unprepared("ALTER TABLE projects ADD COLUMN color TEXT")
+                .await?;
+        }
         // Create composite unique indexes for (backend_uuid, remote_id)
         let indexes = vec![
             "CREATE UNIQUE INDEX IF NOT EXISTS idx_projects_backend_remote ON projects(backend_uuid, remote_id)",

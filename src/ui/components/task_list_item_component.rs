@@ -3,7 +3,7 @@ use crate::entities::task;
 use crate::icons::{TASK_COMPLETED, TASK_DELETED, TASK_PENDING};
 use crate::theme::Theme;
 use crate::ui::components::badge::{create_priority_badge, create_task_badges};
-use crate::utils::datetime::{format_human_date, format_human_datetime};
+use crate::utils::datetime;
 use ratatui::{
     style::{Modifier, Style},
     text::{Line, Span},
@@ -74,22 +74,20 @@ impl TaskItem {
             labels,
         }
     }
-
-    fn format_due_date(&self, due_date: &str) -> String {
-        // Use human-readable date formatting similar to Todoist
-        format_human_date(due_date)
-    }
-
-    /// Format due datetime with time information if available
-    fn format_due_datetime(&self, due_datetime: &str) -> String {
-        format_human_datetime(due_datetime)
-    }
 }
 
 impl ListItem for TaskItem {
     fn render(&self, selected: bool, display_config: &DisplayConfig, theme: &Theme) -> RatatuiListItem<'static> {
         // Choose the appropriate icon based on task state
-        let status_icon = if self.task.is_deleted {
+        let status_icon = if display_config.plain_icons {
+            if self.task.is_deleted {
+                "[-]"
+            } else if self.task.is_completed {
+                "[x]"
+            } else {
+                "[ ]"
+            }
+        } else if self.task.is_deleted {
             TASK_DELETED
         } else if self.task.is_completed {
             TASK_COMPLETED
@@ -107,7 +105,7 @@ impl ListItem for TaskItem {
             indent_str.push_str(&" ".repeat(total_indent));
 
             // Add tree connector for the current level
-            indent_str.push_str("└─");
+            indent_str.push_str(if display_config.plain_icons { "+-" } else { "└─" });
 
             line_spans.push(Span::styled(indent_str, Style::default().fg(theme.text_muted)));
         }
@@ -129,7 +127,9 @@ impl ListItem for TaskItem {
         line_spans.push(Span::styled(format!("{} ", status_icon), status_style));
 
         // Priority badge (if any)
-        if let Some(priority_badge) = create_priority_badge(self.task.priority) {
+        if display_config.plain_icons {
+            line_spans.push(Span::raw(format!("P{} ", 5 - self.task.priority)));
+        } else if let Some(priority_badge) = create_priority_badge(self.task.priority) {
             line_spans.push(priority_badge);
             line_spans.push(Span::raw(" "));
         }
@@ -169,18 +169,23 @@ impl ListItem for TaskItem {
 
             // Use datetime formatting if available, otherwise use date formatting
             let formatted_date = if let Some(due_datetime) = &self.task.due_datetime {
-                self.format_due_datetime(due_datetime)
+                datetime::format_datetime(due_datetime, Some(display_config))
             } else {
-                self.format_due_date(due_date)
+                datetime::parse_date(due_date)
+                    .map(|d| d.format(&display_config.date_format).to_string())
+                    .unwrap_or_else(|_| due_date.clone())
             };
 
             line_spans.push(Span::styled(formatted_date, Style::default().fg(theme.due_date)));
         }
 
         // Metadata badges (only if configured to show)
+        if display_config.plain_icons && self.task.is_recurring {
+            line_spans.push(Span::raw(" (repeat)"));
+        }
         if display_config.show_durations || display_config.show_labels {
             let metadata_badges = create_task_badges(
-                self.task.is_recurring,
+                self.task.is_recurring && !display_config.plain_icons,
                 if display_config.show_durations {
                     self.task.duration.as_deref()
                 } else {
@@ -238,7 +243,15 @@ impl ListItem for HeaderItem {
     fn render(&self, _selected: bool, _display_config: &DisplayConfig, theme: &Theme) -> RatatuiListItem<'static> {
         let indent_str = " ".repeat(self.indent * INDENT_WIDTH);
         RatatuiListItem::new(Line::from(Span::styled(
-            format!("{}{}", indent_str, self.text),
+            format!(
+                "{}{}",
+                indent_str,
+                if _display_config.plain_icons {
+                    self.text.trim_start_matches(['📅', '📊', '⏰', ' '])
+                } else {
+                    &self.text
+                }
+            ),
             Style::default().add_modifier(Modifier::BOLD).fg(theme.info),
         )))
     }

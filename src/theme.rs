@@ -1,4 +1,4 @@
-//! Theme configuration for the Terminalist TUI.
+//! Theme configuration for the Minimalist TUI.
 //!
 //! Defines the set of semantic colors used throughout the UI. Each field maps to a
 //! meaning (e.g. "danger", "accent") rather than a specific widget, so a single change
@@ -62,14 +62,43 @@ pub struct Theme {
     /// Background color of the currently-highlighted row in the task list.
     #[serde(with = "color_serde")]
     pub selection_bg: Color,
-    /// Background color painted behind the whole UI. Defaults to `Color::Reset`, which
+    /// Background color painted behind the whole UI. Use `Color::Reset`, which
     /// keeps the terminal's own background; set it to override the terminal theme entirely.
     #[serde(with = "color_serde")]
     pub background: Color,
+    #[serde(with = "color_serde")]
+    pub active_surface: Color,
+    pub thick_focus: bool,
+    pub filled_titles: bool,
 }
 
 impl Default for Theme {
     fn default() -> Self {
+        Self {
+            accent: Color::Rgb(121, 191, 255),
+            success: Color::Rgb(131, 201, 164),
+            danger: Color::Rgb(239, 133, 139),
+            warning: Color::Rgb(232, 189, 120),
+            info: Color::Rgb(128, 201, 197),
+            info_dialog: Color::Rgb(121, 191, 255),
+            project_accent: Color::Rgb(128, 201, 197),
+            project_tag: Color::Rgb(121, 191, 255),
+            due_date: Color::Rgb(232, 189, 120),
+            label: Color::Rgb(131, 201, 164),
+            text: Color::Rgb(231, 237, 245),
+            text_muted: Color::Rgb(165, 177, 192),
+            border: Color::Rgb(96, 118, 141),
+            border_dim: Color::Rgb(82, 100, 121),
+            selection_bg: Color::Rgb(48, 80, 112),
+            background: Color::Rgb(16, 23, 32),
+            active_surface: Color::Rgb(23, 34, 47),
+            thick_focus: true,
+            filled_titles: true,
+        }
+    }
+}
+impl Theme {
+    pub fn ansi() -> Self {
         Self {
             accent: Color::Yellow,
             success: Color::Green,
@@ -79,7 +108,7 @@ impl Default for Theme {
             info_dialog: Color::Blue,
             project_accent: Color::Magenta,
             project_tag: Color::Cyan,
-            due_date: Color::Rgb(255, 165, 0),
+            due_date: Color::Yellow,
             label: Color::Green,
             text: Color::White,
             text_muted: Color::DarkGray,
@@ -87,6 +116,9 @@ impl Default for Theme {
             border_dim: Color::Gray,
             selection_bg: Color::DarkGray,
             background: Color::Reset,
+            active_surface: Color::Reset,
+            thick_focus: true,
+            filled_titles: true,
         }
     }
 }
@@ -131,7 +163,7 @@ pub fn format_warnings(warnings: &[ThemeWarning]) -> Option<String> {
         message.push_str(&format!("\n• {warning}"));
     }
 
-    message.push_str("\n\nFix these in your config file, then restart Terminalist.");
+    message.push_str("\n\nFix these in your config file, then restart Minimalist.");
 
     Some(message)
 }
@@ -158,6 +190,9 @@ pub(crate) struct RawTheme {
     border_dim: Option<toml::Spanned<toml::Value>>,
     selection_bg: Option<toml::Spanned<toml::Value>>,
     background: Option<toml::Spanned<toml::Value>>,
+    active_surface: Option<toml::Spanned<toml::Value>>,
+    thick_focus: Option<bool>,
+    filled_titles: Option<bool>,
 }
 
 /// 1-based line number containing the given byte offset into `source`.
@@ -222,6 +257,9 @@ impl Theme {
             border_dim: resolve!(border_dim),
             selection_bg: resolve!(selection_bg),
             background: resolve!(background),
+            active_surface: resolve!(active_surface),
+            thick_focus: raw.thick_focus.unwrap_or(true),
+            filled_titles: raw.filled_titles.unwrap_or(true),
         };
 
         (theme, warnings)
@@ -249,5 +287,35 @@ mod color_serde {
     {
         let s = String::deserialize(deserializer)?;
         Color::from_str(&s).map_err(|_| D::Error::custom(format!("invalid color: '{s}'")))
+    }
+}
+
+impl Theme {
+    pub(crate) fn pane_title(&self, focused: bool) -> ratatui::style::Style {
+        use ratatui::style::{Modifier, Style};
+        if !self.filled_titles {
+            return Style::default()
+                .fg(if focused { self.accent } else { self.text_muted })
+                .add_modifier(Modifier::BOLD);
+        }
+        if focused {
+            Style::default()
+                .fg(if self.background == Color::Reset {
+                    Color::Black
+                } else {
+                    self.background
+                })
+                .bg(self.accent)
+                .add_modifier(Modifier::BOLD)
+        } else {
+            Style::default().fg(self.text).bg(self.border_dim)
+        }
+    }
+    pub(crate) fn pane_surface(&self, focused: bool) -> Color {
+        if focused {
+            self.active_surface
+        } else {
+            self.background
+        }
     }
 }

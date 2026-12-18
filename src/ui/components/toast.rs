@@ -18,8 +18,8 @@ use std::time::{Duration, Instant};
 /// A notice in the corner. `expires` is `None` for one that stays until whatever it
 /// reports on finishes, like an in-flight sync.
 pub struct Toast {
-    text: String,
-    color: Color,
+    pub(crate) text: String,
+    pub(crate) color: Color,
     expires: Option<Instant>,
 }
 

@@ -1,8 +1,9 @@
 name: CI
 
 on:
+  workflow_dispatch:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, "arena/**" ]
   pull_request:
     branches: [ main, master ]
 
@@ -15,7 +16,7 @@ jobs:
     name: Format and Lint
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@v6
 
     - name: Install Rust
       uses: dtolnay/rust-toolchain@stable
@@ -31,18 +32,19 @@ jobs:
       run: cargo fmt --all -- --check
 
     - name: Run Clippy (linting)
-      run: cargo clippy --all-targets --all-features -- -D warnings
+      run: bash scripts/ci-cargo.sh clippy --all-targets --all-features -- -D warnings
 
   # Build and test across OSes and toolchains
   test:
     name: Test
     runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
         rust: [stable, beta]
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@v6
 
     - name: Install Rust
       uses: dtolnay/rust-toolchain@stable
@@ -55,10 +57,30 @@ jobs:
         save-if: ${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/') }}
 
     - name: Run tests
-      run: cargo test --verbose
+      run: bash scripts/ci-cargo.sh test --locked
+
+    - name: Task creation and mouse through Linux PTY
+      if: matrix.os == 'ubuntu-latest' && matrix.rust == 'stable'
+      run: |
+        python3 -m pip install pyte==0.8.2
+        python3 tests/interaction.py || { echo "::error::PTY interaction failed"; exit 1; }
 
     - name: Build release
-      run: cargo build --release --verbose
+      run: cargo build --release --locked --verbose
+
+    - name: Linux PTY and autostart regression tests
+      if: matrix.os == 'ubuntu-latest' && matrix.rust == 'stable'
+      run: |
+        python3 tests/linux_tui.py
+        bash tests/launcher.sh
+
+    - uses: actions/upload-artifact@v4
+      if: matrix.os == 'ubuntu-latest' && matrix.rust == 'stable'
+      with:
+        name: minimalist-linux-x86_64-${{ github.sha }}
+        path: target/release/minimalist
+        if-no-files-found: error
+        retention-days: 14
 
     - name: Smoke test (no token) --help and --version
       run: |
@@ -70,7 +92,7 @@ jobs:
     name: MSRV 1.94 Build
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@v6
     - name: Install Rust (MSRV)
       uses: dtolnay/rust-toolchain@stable
       with:
@@ -88,9 +110,40 @@ jobs:
     name: Security Audit
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@v6
     - uses: dtolnay/rust-toolchain@stable
     # --locked pins cargo-audit's own lockfile: unlocked installs pull deps
     # that may require a newer rustc than the toolchain
     - run: cargo install cargo-audit --locked
     - run: cargo audit
+
+  arch:
+    name: Arch Linux package
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    steps:
+      - run: pacman -Syu --noconfirm --needed git rust ca-certificates
+      - uses: actions/checkout@v6
+      - name: Build and install as a native package
+        run: |
+          useradd -m builder
+          chown -R builder .
+          cd packaging/arch
+          su builder -c 'makepkg --cleanbuild'
+          pacman -U --noconfirm ./*.pkg.tar.zst
+          /usr/bin/minimalist --version
+          test -x /usr/bin/minimalist-launch
+          pacman -R --noconfirm minimalist
+          test ! -e /usr/bin/minimalist-launch
+      - name: Generate package checksum
+        working-directory: packaging/arch
+        run: sha256sum *.pkg.tar.zst > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: minimalist-arch-x86_64-${{ github.sha }}
+          path: |
+            packaging/arch/*.pkg.tar.zst
+            packaging/arch/SHA256SUMS
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14

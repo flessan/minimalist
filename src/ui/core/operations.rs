@@ -57,10 +57,6 @@ pub enum Operation {
         task: Uuid,
         when: Due,
     },
-    CreateTask {
-        content: String,
-        project: Option<Uuid>,
-    },
     EditTask {
         task: Uuid,
         content: String,
@@ -96,10 +92,6 @@ impl Operation {
             Operation::RestoreTask(task) => format!("Restore task: {task}"),
             Operation::CyclePriority { task, priority } => format!("Cycle priority: {task} -> P{priority}"),
             Operation::SetDue { task, when } => format!("Set task due {when:?}: {task}"),
-            Operation::CreateTask { project, .. } => match project {
-                Some(project) => format!("Create task: in project {project}"),
-                None => "Create task: in inbox".to_string(),
-            },
             Operation::EditTask { task, move_to, .. } => match move_to {
                 Some(project) => format!("Edit task: {task} -> project {project}"),
                 None => format!("Edit task: {task}"),
@@ -147,17 +139,6 @@ impl Operation {
                 Ok(()) => done(when.success(), task),
                 Err(e) => failed(ERROR_TASK_DUE_DATE_FAILED, e),
             },
-            Operation::CreateTask { content, project } => {
-                let landed = if project.is_some() {
-                    SUCCESS_TASK_CREATED_PROJECT
-                } else {
-                    SUCCESS_TASK_CREATED_INBOX
-                };
-                match sync.create_task(&content, project).await {
-                    Ok(()) => done(landed, content),
-                    Err(e) => failed(ERROR_TASK_CREATE_FAILED, e),
-                }
-            }
             Operation::EditTask { task, content, move_to } => {
                 if let Err(e) = sync.update_task_content(&task, &content).await {
                     return failed(ERROR_TASK_UPDATE_FAILED, e);

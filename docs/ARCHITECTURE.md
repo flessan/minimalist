@@ -1,6 +1,6 @@
 # Architecture Overview
 
-This document describes the technical architecture of Terminalist.
+This document describes the technical architecture of Minimalist.
 
 ## Project Structure
 
@@ -64,8 +64,6 @@ src/
         ├── dialog_component.rs        # Unified modal dialog system
         ├── dialogs/                   # Per-domain dialog rendering
         │   ├── common.rs
-        │   ├── label_dialogs.rs
-        │   ├── project_dialogs.rs
         │   ├── scroll_behavior.rs
         │   ├── system_dialogs.rs      # Help, logs, info, error
         │   ├── task_dialogs.rs
@@ -75,7 +73,7 @@ src/
         ├── sidebar_item_component.rs
         ├── task_list_component.rs     # Task management and display
         ├── task_list_item_component.rs
-        ├── toast.rs                   # Corner sync/status toast
+        ├── toast.rs                   # Transient sync/status notice
         └── mod.rs
 ```
 
@@ -88,7 +86,7 @@ src/
 - Uses Sea-ORM for type-safe database operations
 - Repository pattern provides clean data access layer
 - UUID-based primary keys for robust entity management
-- The file lives in the XDG data directory (`terminalist/terminalist.db`) and holds the API token, so it is created `0600` on Unix
+- The file lives in the XDG data directory (`minimalist/minimalist.db`) with mode `0600` on Unix. Todoist credentials are supplied at runtime, not persisted
 
 ### Sync Behavior
 - **First Run**: Automatically syncs all data from Todoist
@@ -96,8 +94,8 @@ src/
 - **Periodic Sync**: Re-syncs every `auto_sync_interval_minutes` (5 by default, `0` disables it)
 - **Manual Sync**: Press `r` to force refresh from Todoist API
 - **Concurrent Fetch**: Projects, tasks, labels and sections are fetched in parallel
-- **Sync Indicators**: Sync progress is shown in a corner toast that does not block the interface
-- **Debug Mode**: `--debug` skips the initial and periodic syncs, so the cache can be inspected as-is. `r` still syncs on demand, and `R` reloads the view from the cache.
+- **Sync Indicators**: Sync progress is shown in a status row that does not block the interface
+- **Debug Mode**: `--debug` needs no token. Remote writes and sync are blocked; `R` reloads the local cache.
 
 ### Data Types
 - **Backends**: Abstract backend entity supporting multiple task management services (Todoist, etc.)

@@ -37,6 +37,7 @@ pub trait SidebarItem {
         &'a self,
         current_selection: &'a SidebarSelection,
         is_selected: bool,
+        plain: bool,
         theme: &'a Theme,
     ) -> ListItem<'a>;
 
@@ -54,7 +55,8 @@ impl SidebarItem for SidebarItemType {
     fn render<'a>(
         &'a self,
         current_selection: &'a SidebarSelection,
-        _is_selected: bool,
+        show_colors: bool,
+        plain: bool,
         theme: &'a Theme,
     ) -> ListItem<'a> {
         match self {
@@ -74,7 +76,7 @@ impl SidebarItem for SidebarItemType {
                 };
 
                 ListItem::new(Line::from(vec![
-                    Span::styled(icon.to_string(), style),
+                    Span::styled(if plain { String::new() } else { format!("{icon} ") }, style),
                     Span::styled(name.clone(), style),
                 ]))
             }
@@ -104,24 +106,41 @@ impl SidebarItem for SidebarItemType {
                     ""
                 };
 
-                let icon = if project.is_favorite {
+                let icon = if project.is_favorite && !plain {
                     PROJECT_FAVORITE
                 } else {
                     PROJECT_REGULAR
                 };
 
-                let mut spans = vec![];
+                let mut spans = vec![Span::raw("  ".repeat(depth.saturating_sub(1)))];
 
                 // Add fold arrow if project has children
                 if *has_children {
-                    let arrow = if *is_expanded { "▼ " } else { "▶ " };
+                    let arrow = match (plain, *is_expanded) {
+                        (true, true) => "- ",
+                        (true, false) => "+ ",
+                        (false, true) => "▼ ",
+                        (false, false) => "▶ ",
+                    };
                     spans.push(Span::styled(arrow, style));
                 }
 
                 if !tree_prefix.is_empty() {
-                    spans.push(Span::styled(tree_prefix, Style::default().fg(theme.text_muted)));
+                    spans.push(Span::styled(
+                        if plain { "+-" } else { tree_prefix },
+                        Style::default().fg(theme.text_muted),
+                    ));
                 }
-                spans.push(Span::styled(icon.to_string(), style));
+                let icon_style = if show_colors {
+                    project
+                        .color
+                        .as_deref()
+                        .and_then(project_color)
+                        .map_or(style, |color| style.fg(color))
+                } else {
+                    style
+                };
+                spans.push(Span::styled(icon.to_string(), icon_style));
                 spans.push(Span::styled(project.name.clone(), style));
 
                 ListItem::new(Line::from(spans))
@@ -139,7 +158,7 @@ impl SidebarItem for SidebarItemType {
                 };
 
                 ListItem::new(Line::from(vec![
-                    Span::styled(LABEL, style),
+                    Span::styled(if plain { "@" } else { LABEL }, style),
                     Span::styled(label.name.clone(), style),
                 ]))
             }
@@ -161,4 +180,31 @@ impl SidebarItem for SidebarItemType {
             SidebarItemType::Label { label, .. } => Some(SidebarSelection::Label(label.uuid)),
         }
     }
+}
+
+fn project_color(name: &str) -> Option<ratatui::style::Color> {
+    use ratatui::style::Color::Rgb;
+    Some(match name {
+        "berry_red" => Rgb(184, 37, 95),
+        "red" => Rgb(219, 64, 53),
+        "orange" => Rgb(255, 153, 51),
+        "yellow" => Rgb(250, 208, 0),
+        "olive_green" => Rgb(175, 184, 59),
+        "lime_green" => Rgb(126, 204, 73),
+        "green" => Rgb(41, 148, 56),
+        "mint_green" => Rgb(106, 204, 188),
+        "teal" => Rgb(21, 143, 173),
+        "sky_blue" => Rgb(20, 170, 245),
+        "light_blue" => Rgb(150, 195, 235),
+        "blue" => Rgb(64, 115, 255),
+        "grape" => Rgb(136, 77, 255),
+        "violet" => Rgb(175, 56, 235),
+        "lavender" => Rgb(235, 150, 235),
+        "magenta" => Rgb(224, 81, 148),
+        "salmon" => Rgb(255, 141, 133),
+        "charcoal" => Rgb(128, 128, 128),
+        "grey" => Rgb(184, 184, 184),
+        "taupe" => Rgb(204, 172, 147),
+        _ => return None,
+    })
 }

@@ -1518,6 +1518,28 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "68354c5c6bd36d73ff3feceb05efa59b6acb7626617f4962be322a825e61f79a"
 
 [[package]]
+name = "minimalist"
+version = "0.6.1"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "chrono",
+ "crossterm",
+ "dirs",
+ "log",
+ "ratatui",
+ "reqwest",
+ "sea-orm",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "todoist-api",
+ "tokio",
+ "toml",
+ "uuid",
+]
+
+[[package]]
 name = "mio"
 version = "1.2.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2949,27 +2971,6 @@ dependencies = [
  "rustix",
  "signal-hook",
  "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "terminalist"
-version = "0.6.1"
-dependencies = [
- "anyhow",
- "async-trait",
- "chrono",
- "crossterm",
- "dirs",
- "log",
- "ratatui",
- "sea-orm",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "todoist-api",
- "tokio",
- "toml",
- "uuid",
 ]
 
 [[package]]

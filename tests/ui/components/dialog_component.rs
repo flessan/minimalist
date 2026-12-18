@@ -1,7 +1,7 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use terminalist::entities::project;
-use terminalist::ui::components::DialogComponent;
-use terminalist::ui::core::{
+use minimalist::entities::project;
+use minimalist::ui::components::DialogComponent;
+use minimalist::ui::core::{
     actions::{Action, DialogType},
     Component,
 };
@@ -15,6 +15,7 @@ fn project_model(uuid: Uuid, name: &str, is_inbox_project: bool) -> project::Mod
         name: name.to_string(),
         is_favorite: false,
         is_inbox_project,
+        color: None,
         order_index: 0,
         parent_uuid: None,
     }
@@ -77,4 +78,69 @@ fn test_task_edit_submits_move_only_when_project_changed() {
         Action::EditTask { move_to_project, .. } => assert_eq!(move_to_project, Some(work.uuid)),
         other => panic!("expected EditTask, got {other:?}"),
     }
+}
+
+#[test]
+fn creation_cycles_inbox_and_preserves_typed_content() {
+    let work = project_model(Uuid::new_v4(), "Work", false);
+    let mut dialog = DialogComponent::new();
+    dialog.update_data_with_tasks(
+        vec![project_model(Uuid::new_v4(), "Inbox", true), work.clone()],
+        vec![],
+        vec![],
+    );
+    dialog.update(Action::ShowDialog(DialogType::TaskCreation {
+        default_project_uuid: Some(work.uuid),
+    }));
+    press(&mut dialog, KeyCode::Char('x'));
+    press(&mut dialog, KeyCode::Tab);
+    assert_eq!(dialog.selected_task_project_uuid, None);
+    press(&mut dialog, KeyCode::BackTab);
+    assert_eq!(dialog.selected_task_project_uuid, Some(work.uuid));
+    dialog.handle_key_events(KeyEvent::new(KeyCode::Tab, KeyModifiers::SHIFT));
+    assert!(
+        matches!(press(&mut dialog,KeyCode::Enter),Action::CreateTask{project_uuid:None,content,..} if content=="x")
+    );
+}
+
+#[test]
+fn parent_excludes_inbox_and_tab_does_not_leak_into_other_dialogs() {
+    let work = project_model(Uuid::new_v4(), "Work", false);
+    let mut dialog = DialogComponent::new();
+    dialog.update_data_with_tasks(
+        vec![project_model(Uuid::new_v4(), "Inbox", true), work.clone()],
+        vec![],
+        vec![],
+    );
+    dialog.update(Action::ShowDialog(DialogType::ProjectCreation));
+    press(&mut dialog, KeyCode::Char('x'));
+    press(&mut dialog, KeyCode::Tab);
+    assert_eq!(dialog.selected_parent_project_index, Some(0));
+    press(&mut dialog, KeyCode::Tab);
+    assert_eq!(dialog.selected_parent_project_index, None);
+    press(&mut dialog, KeyCode::BackTab);
+    assert!(
+        matches!(press(&mut dialog,KeyCode::Enter),Action::CreateProject{parent_uuid:Some(id),..} if id==work.uuid)
+    );
+    dialog.update(Action::ShowDialog(DialogType::LabelCreation));
+    press(&mut dialog, KeyCode::Char('x'));
+    press(&mut dialog, KeyCode::Char('\t'));
+    assert_eq!(dialog.input_buffer, "x");
+    assert_eq!(dialog.selected_parent_project_index, None);
+}
+
+#[test]
+fn edit_reverse_wraps_and_ignores_release() {
+    let work = project_model(Uuid::new_v4(), "Work", false);
+    let mut dialog = editing_dialog(
+        &[project_model(Uuid::new_v4(), "Inbox", true), work.clone()],
+        Uuid::new_v4(),
+    );
+    press(&mut dialog, KeyCode::BackTab);
+    dialog.handle_key_events(KeyEvent::new_with_kind(
+        KeyCode::Tab,
+        KeyModifiers::NONE,
+        crossterm::event::KeyEventKind::Release,
+    ));
+    assert_eq!(dialog.selected_task_project_uuid, Some(work.uuid));
 }

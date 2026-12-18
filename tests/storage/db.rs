@@ -1,11 +1,11 @@
+use minimalist::entities::{backend, project, task};
+use minimalist::storage::LocalStorage;
 use sea_orm::sea_query::OnConflict;
 use sea_orm::{ActiveValue, ConnectionTrait, DbBackend, EntityTrait, Statement};
-use terminalist::entities::{backend, project, task};
-use terminalist::storage::LocalStorage;
 
 #[tokio::test]
 async fn test_local_storage_creation() {
-    let db_path = std::env::temp_dir().join(format!("terminalist-storage-{}.db", uuid::Uuid::new_v4()));
+    let db_path = std::env::temp_dir().join(format!("minimalist-storage-{}.db", uuid::Uuid::new_v4()));
 
     let first = LocalStorage::new_at(db_path.clone())
         .await
@@ -36,7 +36,7 @@ async fn test_local_storage_creation() {
 
 #[tokio::test]
 async fn test_stale_schema_version_rebuilds_cache() {
-    let db_path = std::env::temp_dir().join(format!("terminalist-schema-{}.db", uuid::Uuid::new_v4()));
+    let db_path = std::env::temp_dir().join(format!("minimalist-schema-{}.db", uuid::Uuid::new_v4()));
 
     let storage = LocalStorage::new_at(db_path.clone())
         .await
@@ -112,7 +112,7 @@ async fn test_stale_schema_version_rebuilds_cache() {
 async fn test_database_file_is_owner_only() {
     use std::os::unix::fs::PermissionsExt;
 
-    let db_path = std::env::temp_dir().join(format!("terminalist-perms-{}.db", uuid::Uuid::new_v4()));
+    let db_path = std::env::temp_dir().join(format!("minimalist-perms-{}.db", uuid::Uuid::new_v4()));
 
     let storage = LocalStorage::new_at(db_path.clone())
         .await
@@ -126,7 +126,7 @@ async fn test_database_file_is_owner_only() {
     assert_eq!(
         mode & 0o777,
         0o600,
-        "the cache holds the API token, it must not be readable by others"
+        "the cache holds private tasks and must not be readable by others"
     );
 
     let _ = std::fs::remove_file(db_path);
@@ -137,7 +137,7 @@ async fn test_database_file_is_owner_only() {
 /// insert appends a duplicate row instead of updating the cached one.
 #[tokio::test]
 async fn test_upsert_updates_the_cached_row() {
-    let db_path = std::env::temp_dir().join(format!("terminalist-upsert-{}.db", uuid::Uuid::new_v4()));
+    let db_path = std::env::temp_dir().join(format!("minimalist-upsert-{}.db", uuid::Uuid::new_v4()));
 
     let storage = LocalStorage::new_at(db_path.clone())
         .await
@@ -163,6 +163,7 @@ async fn test_upsert_updates_the_cached_row() {
         name: ActiveValue::Set("Project".into()),
         is_favorite: ActiveValue::Set(false),
         is_inbox_project: ActiveValue::Set(false),
+        color: ActiveValue::Set(None),
         order_index: ActiveValue::Set(0),
         parent_uuid: ActiveValue::Set(None),
     })
@@ -209,4 +210,26 @@ async fn test_upsert_updates_the_cached_row() {
     // Best-effort: sqlx closes the sqlite handle on a worker thread that can outlive
     // pool.close(), and Windows refuses to unlink a file that still has one open.
     let _ = std::fs::remove_file(db_path);
+}
+
+#[tokio::test]
+async fn registry_keeps_secrets_out_of_database() {
+    use minimalist::backend_registry::BackendRegistry;
+    let path = std::env::temp_dir().join(format!("{}.db", uuid::Uuid::new_v4()));
+    let db = std::sync::Arc::new(tokio::sync::Mutex::new(
+        minimalist::storage::LocalStorage::new_at(path.clone()).await.unwrap(),
+    ));
+    let registry = BackendRegistry::new(db.clone());
+    let id = registry
+        .add_backend("todoist".into(), "Test".into(), r#"{"api_token":"dummy"}"#.into())
+        .await
+        .unwrap();
+    assert_eq!(registry.list_backends().await.unwrap()[0].credentials, "{}");
+    registry
+        .update_backend(&id, None, Some(r#"{"api_token":"dummy2"}"#.into()))
+        .await
+        .unwrap();
+    assert_eq!(registry.list_backends().await.unwrap()[0].credentials, "{}");
+    db.lock().await.conn.clone().close().await.unwrap();
+    std::fs::remove_file(path).unwrap();
 }

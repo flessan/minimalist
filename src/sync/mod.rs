@@ -1,4 +1,4 @@
-//! Synchronization service module for the terminalist application.
+//! Synchronization service module for the minimalist application.
 //!
 //! This module provides the [`SyncService`] struct which handles data synchronization
 //! between remote task management backends and local storage. It manages tasks, projects,
@@ -45,9 +45,9 @@ use crate::storage::LocalStorage;
 ///
 /// # Example
 /// ```rust,no_run
-/// use terminalist::sync::SyncService;
-/// use terminalist::backend_registry::BackendRegistry;
-/// use terminalist::storage::LocalStorage;
+/// use minimalist::sync::SyncService;
+/// use minimalist::backend_registry::BackendRegistry;
+/// use minimalist::storage::LocalStorage;
 /// use std::sync::Arc;
 /// use tokio::sync::Mutex;
 ///
@@ -71,8 +71,12 @@ pub struct SyncService {
     backend_registry: Arc<crate::backend_registry::BackendRegistry>,
     backend_uuid: Uuid,
     storage: Arc<Mutex<LocalStorage>>,
-    sync_in_progress: Arc<Mutex<bool>>,
+    sync_in_progress: Arc<Mutex<()>>,
+    // An older in-flight snapshot must not delete a newly created local row.
+    snapshot_guard: Arc<Mutex<()>>,
+    pub(crate) cache_guard: Arc<Mutex<()>>,
     debug_mode: bool,
+    disconnected: Arc<std::sync::atomic::AtomicBool>,
 }
 
 /// Represents the current status of a synchronization operation.
@@ -99,8 +103,11 @@ impl SyncService {
             backend_registry: Arc::new(crate::backend_registry::BackendRegistry::new(storage.clone())),
             backend_uuid,
             storage,
-            sync_in_progress: Arc::new(Mutex::new(false)),
+            sync_in_progress: Default::default(),
+            snapshot_guard: Arc::new(Mutex::new(())),
+            cache_guard: Default::default(),
             debug_mode: false,
+            disconnected: Default::default(),
         }
     }
 
@@ -137,7 +144,9 @@ impl SyncService {
         debug_mode: bool,
     ) -> Result<Self> {
         // Verify backend exists
-        backend_registry.get_backend(&backend_uuid).await?;
+        if !debug_mode {
+            backend_registry.get_backend(&backend_uuid).await?;
+        }
 
         let storage = backend_registry.storage();
 
@@ -145,13 +154,31 @@ impl SyncService {
             backend_registry,
             backend_uuid,
             storage,
-            sync_in_progress: Arc::new(Mutex::new(false)),
+            sync_in_progress: Default::default(),
+            snapshot_guard: Arc::new(Mutex::new(())),
+            cache_guard: Default::default(),
             debug_mode,
+            disconnected: Default::default(),
         })
     }
 
     /// Helper to get the current backend instance from the registry.
+    pub(crate) async fn account(
+        &self,
+        request: crate::backend::account::Request,
+    ) -> Result<crate::backend::account::Response, String> {
+        self.get_backend()
+            .await
+            .map_err(|_| "Offline: account unavailable")?
+            .account(request)
+            .await
+    }
+
     async fn get_backend(&self) -> Result<Arc<Box<dyn crate::backend::Backend>>> {
+        anyhow::ensure!(
+            !self.is_debug_mode(),
+            "Offline (--debug): restart without --debug for remote operations"
+        );
         self.backend_registry.get_backend(&self.backend_uuid).await
     }
 
@@ -159,7 +186,10 @@ impl SyncService {
     ///
     /// This is used to enable debug-only features like local data refresh.
     pub fn is_debug_mode(&self) -> bool {
-        self.debug_mode
+        self.debug_mode || self.disconnected.load(std::sync::atomic::Ordering::Acquire)
+    }
+    pub(crate) fn disconnect(&self) {
+        self.disconnected.store(true, std::sync::atomic::Ordering::Release);
     }
 
     /// Performs a full synchronization with the remote backend.
@@ -180,33 +210,20 @@ impl SyncService {
     /// # Errors
     /// Returns `SyncStatus::Error` if any part of the sync process fails
     pub async fn sync(&self) -> Result<SyncStatus> {
-        // Check if sync is already in progress and acquire lock
-        let mut sync_guard = self.sync_in_progress.lock().await;
-        if *sync_guard {
+        // A dropped sync future releases the guard too, unlike a manual busy flag.
+        let Ok(_busy) = self.sync_in_progress.try_lock() else {
             return Ok(SyncStatus::InProgress);
-        }
-        *sync_guard = true;
-
-        // Release the lock before performing sync to avoid holding it during the long operation
-        drop(sync_guard);
-
-        let result = self.perform_sync().await;
-
-        // Release sync lock
-        {
-            let mut sync_guard = self.sync_in_progress.lock().await;
-            *sync_guard = false;
-        }
-
-        result
+        };
+        self.perform_sync().await
     }
 
     /// Internal sync implementation
     async fn perform_sync(&self) -> Result<SyncStatus> {
+        let _snapshot = self.snapshot_guard.lock().await;
         info!("🔄 Starting sync process...");
 
         // One backend, four requests in flight at once. Each arm below keeps its own error
-        // handling, sections included: it degrades to an empty Vec instead of failing the sync.
+        // handling, sections included: never apply an incomplete snapshot.
         let backend = self.get_backend().await?;
         let (projects, tasks, labels, sections) = tokio::join!(
             backend.fetch_projects(),
@@ -261,14 +278,15 @@ impl SyncService {
             }
             Err(e) => {
                 error!("❌ Failed to fetch sections: {e}");
-                info!("⚠️  Skipping sections sync due to backend compatibility issue");
-                // For now, skip sections sync and continue with other data
-                Vec::new()
+                return Ok(SyncStatus::Error {
+                    message: format!("Failed to fetch sections: {e}"),
+                });
             }
         };
 
         // Store in local database
         {
+            let _cache = self.cache_guard.lock().await;
             let storage = self.storage.lock().await;
             info!("💾 Storing data in local database...");
 

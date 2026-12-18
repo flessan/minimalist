@@ -1,4 +1,4 @@
-//! Terminalist - A Terminal User Interface (TUI) for Todoist
+//! Minimalist - A Terminal User Interface (TUI) for Todoist
 //!
 //! This library provides a complete terminal-based interface for managing
 //! Todoist tasks, projects, and labels. It includes synchronization with
@@ -23,6 +23,7 @@ pub mod backend_registry;
 
 /// Configuration module for managing application settings
 pub mod config;
+pub mod preferences;
 
 /// Application constants and default values
 pub mod constants;
