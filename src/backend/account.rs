@@ -215,13 +215,13 @@ mod tests {
     #[tokio::test]
     async fn v1_contract() {
         assert!(
-            matches!(mock(Request::Profile,"GET /api/v1/user ",200,json!({"id":"123","full_name":"Ada","email":"ada@example.org","avatar_big":null,"avatar_medium":"https://example.org/a"})).await,Ok(Response::Profile(p)) if p.full_name=="Ada"&&p.avatar_big.as_deref()==Some("https://example.org/a"))
+            matches!(mock(Request::Profile,"GET /api/v1/user ",200,json!({"id":"123","full_name":"Ada","is_premium":false,"premium_status":"not_premium","business_account_id":null,"date_format":0,"time_format":0,"weekly_goal":25,"daily_goal":5,"completed_count":9,"completed_today":2,"karma":50,"karma_trend":"up","lang":"en","next_week":1,"start_day":1,"start_page":"today","tz_info":{"gmt_string":"+00:00","hours":0,"minutes":0,"is_dst":0,"timezone":"UTC"},"inbox_project_id":"42","days_off":[6,7],"weekend_start_day":6,"email":"ada@example.org","avatar_big":null,"avatar_medium":"https://example.org/a"})).await,Ok(Response::Profile(p)) if p.full_name=="Ada"&&p.avatar_big.as_deref()==Some("https://example.org/a"))
         );
         assert!(
             matches!(mock(Request::Stats,"GET /api/v1/tasks/completed/stats ",200,json!({"completed_count":9,"goals":{"daily_goal":5}})).await,Ok(Response::Stats(s)) if s.completed_count==Some(9)&&s.goals.daily_goal==Some(5))
         );
         let date = crate::utils::datetime::format_today();
-        let data = json!({"days_items":[{"date":date,"total_completed":2,"items":[{"id":"P1","completed":2}]}],"week_items":[{"from":date,"to":date,"total_completed":7}]});
+        let data = json!({"days_items":[{"date":date,"total_completed":2,"items":[{"id":"P1","completed":2}]}],"week_items":[{"from":date,"to":date,"total_completed":7,"items":[{"id":"P1","completed":7}]}]});
         let Ok(Response::Stats(stats)) = mock(Request::Stats, "GET /api/v1/tasks/completed/stats ", 200, data).await
         else {
             panic!("expected statistics")
@@ -229,7 +229,7 @@ mod tests {
         assert_eq!(stats.today().unwrap().items[0].completed, 2);
         assert_eq!(stats.week(), Some(7));
         assert_eq!(stats.completed_count, None);
-        let team = json!({"name":"Design","id":4,"role":"ADMIN","plan":"BUSINESS","invite_code":null,"is_link_sharing_enabled":false,"is_guest_allowed":true});
+        let team = json!({"name":"Design","id":4,"role":"ADMIN","plan":"BUSINESS","invite_code":null,"is_link_sharing_enabled":false,"is_guest_allowed":true,"creator_id":"123","properties":{}});
         for status in [401, 429, 503] {
             let Err(msg) = mock(
                 Request::Teams,

@@ -395,7 +395,7 @@ impl SyncService {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::backend::{
         Backend, BackendError, BackendLabel, BackendProject, BackendSection, BackendTask, CreateLabelArgs,
@@ -645,7 +645,7 @@ mod tests {
         (db_path, storage, service, task_uuid)
     }
 
-    async fn populated_service() -> (PathBuf, Arc<Mutex<LocalStorage>>, SyncService) {
+    pub(crate) async fn populated_service() -> (PathBuf, Arc<Mutex<LocalStorage>>, SyncService) {
         let (path, db, service, _) =
             test_service("ui", Some(&datetime::format_today()), None, reported_task(None, None)).await;
         {
@@ -894,7 +894,7 @@ mod tests {
         teardown(path, db).await;
     }
 
-    async fn teardown(db_path: PathBuf, storage: Arc<Mutex<LocalStorage>>) {
+    pub(crate) async fn teardown(db_path: PathBuf, storage: Arc<Mutex<LocalStorage>>) {
         storage.lock().await.conn.clone().close().await.unwrap();
         let _ = std::fs::remove_file(db_path);
     }

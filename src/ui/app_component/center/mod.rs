@@ -505,3 +505,44 @@ impl AppComponent {
         Some(Action::None)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sync::tasks::tests::{populated_service, teardown};
+    #[tokio::test]
+    async fn scheduling_and_disconnect_guards() {
+        let (path, db, service) = populated_service().await;
+        let mut app = AppComponent::new(service.clone(), Config::default(), vec![]);
+        app.last_sync_attempt = Some(Instant::now() - Duration::from_secs(90));
+        app.config.preferences.automatic = true;
+        app.config.sync.auto_sync_interval_minutes = 2;
+        assert!(!app.auto_sync_due());
+        app.config.sync.auto_sync_interval_minutes = 1;
+        assert!(app.auto_sync_due());
+        app.active_sync_task = Some(1);
+        app.dispatch("Disconnect", 1);
+        assert!(app.center.layer.confirm.is_none());
+        assert!(!app.auto_sync_due());
+        app.active_sync_task = None;
+        app.center.account.writing = true;
+        app.dispatch("Disconnect", 1);
+        assert!(app.center.layer.confirm.is_none());
+        app.center.account.writing = false;
+        app.dispatch("Disconnect", 1);
+        assert!(app.center.layer.confirm.is_some());
+        app.active_sync_task = Some(2);
+        app.run_confirmation();
+        assert!(!service.is_debug_mode());
+        app.active_sync_task = None;
+        app.dispatch("Disconnect", 1);
+        app.run_confirmation();
+        assert!(service.is_debug_mode());
+        assert!(!app.auto_sync_due());
+        assert!(service.account(Request::Profile).await.is_err());
+        assert!(service.account(Request::Create("Blocked".into())).await.is_err());
+        assert!(!service.get_projects().await.unwrap().is_empty());
+        drop(app);
+        teardown(path, db).await;
+    }
+}

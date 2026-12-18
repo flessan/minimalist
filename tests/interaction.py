@@ -39,11 +39,12 @@ def exercise(root):
     env.pop('TODOIST_API_TOKEN', None)
     # No network, browser, real clipboard or printer even on a developer machine.
     for name, script in [('xdg-open', 'printf "%s" "$1" > "$HOME/opened"'),
+                         ('lp', 'exit 1'),
                          ('wl-copy', 'cat > "$HOME/copied"')]:
         program = root / name
-        program.write_text('#!/bin/sh\n' + script + '\n')
+        program.write_text('#!/bin/sh\n[ -z "$TEST_CHILD_TOKEN" ] || exit 2\n' + script + '\n')
         program.chmod(0o700)
-    env.update(HOME=str(root), PATH=str(root) + ':' + env['PATH'], WAYLAND_DISPLAY='test')
+    env.update(TEST_CHILD_TOKEN='sentinel', HOME=str(root), PATH=str(root) + ':' + env['PATH'], WAYLAND_DISPLAY='test')
     proc = subprocess.Popen([fixture(), '--ignored', '--nocapture', '--exact',
                              'sync::tasks::tests::interactive_fixture'], env=env,
                             stdin=slave, stdout=slave, stderr=slave)
@@ -57,7 +58,7 @@ def exercise(root):
     def workspace(rows):
         # Both the task title and footer can survive behind a modal.
         text = '\n'.join(rows)
-        overlays = ('Esc · Cancel', 'Enter · Save', ' × ', 'OSGA', 'S Settings', 'Settings /', 'Ctrl+U')
+        overlays = ('New Task', 'Edit Task', 'Esc · Cancel', 'Enter · Save', ' × ', 'OSGA', 'S Settings', 'Settings /', 'Ctrl+U')
         if 'Tasks' in rows[0] and 'Tab panels' in rows[-1] and not any(m in text for m in overlays):
             return text
         return ''
@@ -204,6 +205,8 @@ def exercise(root):
         send(b'\r', 'Team created')
         close()
         send(b'\x10', 'Plain text')
+        send(click('Print'), 'Print this view')
+        send(click('Confirm'), 'lp failed')
         send(click('Plain text'), 'Saved ')
         assert 'Task' in next(root.rglob('tasks-*.txt')).read_text()
         send(click('Markdown'), 'Saved ')
@@ -215,6 +218,12 @@ def exercise(root):
         send(click('Confirm'), 'Sent to default browser')
         assert (root / 'opened').read_text() == 'https://chatgpt.com/'
         assert 'Task' in (root / 'copied').read_text()
+        copier = root / 'wl-copy'
+        original_copy = copier.read_bytes()
+        copier.write_text('#!/bin/sh\ncat >/dev/null\nexit 1\n')
+        send(click('Todoist MCP'), 'https://ai.todoist.net/mcp')
+        send(b'\r', 'wl-copy failed')
+        copier.write_bytes(original_copy)
         send(click('Todoist MCP'), 'https://ai.todoist.net/mcp')
         send(b'\r', 'MCP endpoint copied')
         assert (root / 'copied').read_text() == 'https://ai.todoist.net/mcp'
@@ -226,6 +235,8 @@ def exercise(root):
         send(click('Save link'), 'Edit Example')
         send(click('Example'), 'Sent to default browser')
         assert (root / 'opened').read_text() == 'https://example.org/?a=1&b=2'
+        (root / 'xdg-open').write_text('#!/bin/sh\nexit 1\n')
+        send(click('Example'), 'Browser opener failed')
         close()
         send(b'OS', 'Settings / Appearance')
         for category, control in [('Panels', 'preview description'), ('Task behavior', 'Search titles only'),
@@ -233,6 +244,9 @@ def exercise(root):
                                   ('Account', 'ada@example.org'), ('About', 'Support URL')]:
             send(click(category), 'Settings / ' + category)
             send(None, control)
+            if category == 'Synchronization':
+                send(click('startup sync'), 'startup sync   Off')
+                assert not json.loads(prefs.read_text())['preferences']['startup_sync']
         send(click('Keyboard & Mouse'), 'O S')
         prior = prefs.read_bytes()
         send(click('O S'), 'Ctrl+U')
@@ -249,7 +263,8 @@ def exercise(root):
         proc = subprocess.Popen(proc.args, env=env, stdin=slave, stdout=slave, stderr=slave)
         send(None, 'urgent')
         send(None, 'Todoist', status)
-        send(b'OY', 'Synced')
+        # FakeBackend deliberately rejects incomplete section snapshots.
+        send(b'OY', 'Failed to fetch sections', status)
         send(b'OK', 'Settings / Appearance')
         assert '#11bbdd' in ''.join(rows_now()).lower()
         send(click('Back up preferences'), 'Backup:')
