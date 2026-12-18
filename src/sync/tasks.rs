@@ -7,6 +7,19 @@ use sea_orm::{ActiveValue, EntityTrait, IntoActiveModel, TransactionTrait};
 use uuid::Uuid;
 
 impl SyncService {
+    pub(crate) async fn child_names(&self) -> Result<Vec<(Uuid, String)>> {
+        use sea_orm::{ColumnTrait, QueryFilter, QueryOrder, QuerySelect};
+        let storage = self.storage.lock().await;
+        Ok(task::Entity::find()
+            .select_only()
+            .column(task::Column::ParentUuid)
+            .column(task::Column::Content)
+            .filter(task::Column::ParentUuid.is_not_null())
+            .order_by_asc(task::Column::OrderIndex)
+            .into_tuple::<(Uuid, String)>()
+            .all(&storage.conn)
+            .await?)
+    }
     pub(crate) async fn task_links(&self) -> Result<Vec<crate::entities::task_label::Model>> {
         let storage = self.storage.lock().await;
         Ok(crate::entities::task_label::Entity::find().all(&storage.conn).await?)
@@ -130,6 +143,7 @@ impl SyncService {
         due_date: Option<String>,
         labels: Vec<String>,
     ) -> Result<task::Model> {
+        let _snapshot = self.snapshot_guard.lock().await;
         // Look up remote_id for project if provided
         let remote_project_id = {
             let storage = self.storage.lock().await;

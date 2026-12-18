@@ -90,6 +90,7 @@ pub enum Action {
     DataLoaded {
         selection: SidebarSelection,
         links: Vec<crate::entities::task_label::Model>,
+        children: Vec<(Uuid, String)>,
         kind: LoadKind,
         projects: Vec<crate::entities::project::Model>,
         labels: Vec<crate::entities::label::Model>,

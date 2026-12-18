@@ -39,6 +39,8 @@ use uuid::Uuid;
 /// provides appropriate headers and visual indicators.
 pub struct TaskListComponent {
     pub offline: bool,
+    pub keys: crate::config::Keybindings,
+    children: std::collections::HashMap<Uuid, Vec<usize>>,
     pub items: Vec<TaskListItemType>,
     pub selected_index: usize,
     pub list_state: ListState,
@@ -65,6 +67,8 @@ impl TaskListComponent {
     pub fn new() -> Self {
         Self {
             offline: false,
+            keys: Default::default(),
+            children: Default::default(),
             items: Vec::new(),
             tasks: Vec::new(),
             selected_index: 0,
@@ -110,6 +114,12 @@ impl TaskListComponent {
                 if dates.get(&parent).is_none_or(|date| calendar && date != &task.due_date) {
                     task.parent_uuid = None;
                 }
+            }
+        }
+        self.children.clear();
+        for (index, row) in tasks.iter().enumerate() {
+            if let Some(id) = row.parent_uuid {
+                self.children.entry(id).or_default().push(index);
             }
         }
         self.tasks = tasks;
@@ -356,7 +366,8 @@ impl TaskListComponent {
     /// Recursively add a task and its children to the items list
     fn add_task_and_children_to_items(&mut self, task: task::Model, depth: usize) {
         // Calculate child count
-        let child_count = self.get_child_task_count(&task.uuid);
+        let children = self.children.remove(&task.uuid).unwrap_or_default();
+        let child_count = children.len();
 
         // Resolve the task's project name once, at build time
         let project_name = self
@@ -370,20 +381,8 @@ impl TaskListComponent {
         let task_item = TaskItem::new(task.clone(), depth, child_count, project_name, badges);
         self.items.push(TaskListItemType::Task(Box::new(task_item)));
 
-        // Find and add children
-        let task_id = task.uuid;
-        let children: Vec<task::Model> = self
-            .tasks
-            .iter()
-            .filter(|t| t.parent_uuid.as_ref() == Some(&task_id))
-            .cloned()
-            .collect();
-
-        // Children are already ordered by SQL query (completion status -> priority -> order_index)
-
-        // Recursively add each child and their descendants
-        for child in children {
-            self.add_task_and_children_to_items(child, depth + 1);
+        for index in children {
+            self.add_task_and_children_to_items(self.tasks[index].clone(), depth + 1);
         }
     }
 
@@ -517,19 +516,19 @@ impl TaskListComponent {
         }
     }
 
-    /// Get child task count for a parent task
-    fn get_child_task_count(&self, parent_id: &Uuid) -> usize {
-        self.tasks.iter().filter(|t| t.parent_uuid.as_ref() == Some(parent_id)).count()
-    }
-
-    /// Create the list items for rendering
-    fn create_list_items(&self, _rect: Rect) -> Vec<RatatuiListItem<'static>> {
-        self.items
-            .iter()
-            .map(|item| {
-                item.render(false, &self.display_config, &self.theme) // Selection styling handled by List widget
-            })
-            .collect()
+    // All task rows, headers and separators are one terminal line. Only allocate
+    // spans for the viewport, keeping the physical offset for mouse hit testing.
+    fn viewport(&mut self, height: usize) -> ListState {
+        let height = height.max(1);
+        let index = self.list_state.selected().unwrap_or(0);
+        let offset = self
+            .list_state
+            .offset()
+            .min(self.items.len().saturating_sub(height))
+            .min(index)
+            .max((index + 1).saturating_sub(height));
+        *self.list_state.offset_mut() = offset;
+        ListState::default().with_selected(self.list_state.selected().map(|i| i - offset))
     }
 
     /// Navigate to the next selectable item
@@ -629,22 +628,32 @@ impl Component for TaskListComponent {
         // Calculate areas for list and scrollbar using helper
         let (list_area, scrollbar_area) = ScrollbarHelper::calculate_areas(rect, total_items);
 
+        let height = list_area.height.saturating_sub(2) as usize;
+        let mut viewport = self.viewport(height);
         let tasks_list = if self.items.is_empty() {
             // Show contextual empty state message
-            let empty_message = match &self.sidebar_selection {
-                _ if self.offline => "No cached tasks here. R reloads local data.",
-                SidebarSelection::Today => "No tasks due today. Press 'a' to create a task or 'r' to sync.",
-                SidebarSelection::Tomorrow => "No tasks due tomorrow. Press 'a' to create a task or 'r' to sync.",
-                SidebarSelection::Label(_) => "No tasks with this label. Press r to sync.",
-                SidebarSelection::Upcoming => "Nothing scheduled in the next 90 days.",
-                _ if self.projects.is_empty() => "No projects available. Press 'r' to sync or 'A' to create a project.",
-                _ => "No tasks here. Press a to add one.",
+            let empty_message = if self.offline {
+                "No cached tasks here. R reloads local data.".to_string()
+            } else {
+                let context = match self.sidebar_selection {
+                    SidebarSelection::Today => "Nothing due today",
+                    SidebarSelection::Tomorrow => "Nothing due tomorrow",
+                    SidebarSelection::Upcoming => "Next 90 days clear",
+                    SidebarSelection::Label(_) => "No tasks with this label",
+                    SidebarSelection::Project(_) => "Empty project",
+                };
+                format!("{context} · {} Add · {} Sync", self.keys.key('a'), self.keys.key('r'))
             };
-
             List::new(vec![RatatuiListItem::new(empty_message)])
         } else {
-            List::new(self.create_list_items(list_area))
-                .highlight_style(Style::default().bg(self.theme.selection_bg).add_modifier(Modifier::BOLD))
+            List::new(
+                self.items
+                    .iter()
+                    .skip(self.list_state.offset())
+                    .take(height)
+                    .map(|item| item.render(false, &self.display_config, &self.theme)),
+            )
+            .highlight_style(Style::default().bg(self.theme.selection_bg).add_modifier(Modifier::BOLD))
         }
         .block(
             Block::default()
@@ -669,7 +678,7 @@ impl Component for TaskListComponent {
         self.scrollbar_helper
             .update_state(total_items, current_position, Some(available_height));
 
-        f.render_stateful_widget(tasks_list, list_area, &mut self.list_state);
+        f.render_stateful_widget(tasks_list, list_area, &mut viewport);
 
         // Render scrollbar using helper
         self.scrollbar_helper.render(f, scrollbar_area, self.theme.text_muted);

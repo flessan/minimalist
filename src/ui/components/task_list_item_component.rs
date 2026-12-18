@@ -180,9 +180,12 @@ impl ListItem for TaskItem {
         }
 
         // Metadata badges (only if configured to show)
+        if display_config.plain_icons && self.task.is_recurring {
+            line_spans.push(Span::raw(" (repeat)"));
+        }
         if display_config.show_durations || display_config.show_labels {
             let metadata_badges = create_task_badges(
-                self.task.is_recurring,
+                self.task.is_recurring && !display_config.plain_icons,
                 if display_config.show_durations {
                     self.task.duration.as_deref()
                 } else {
@@ -240,7 +243,15 @@ impl ListItem for HeaderItem {
     fn render(&self, _selected: bool, _display_config: &DisplayConfig, theme: &Theme) -> RatatuiListItem<'static> {
         let indent_str = " ".repeat(self.indent * INDENT_WIDTH);
         RatatuiListItem::new(Line::from(Span::styled(
-            format!("{}{}", indent_str, self.text),
+            format!(
+                "{}{}",
+                indent_str,
+                if _display_config.plain_icons {
+                    self.text.trim_start_matches(['📅', '📊', '⏰', ' '])
+                } else {
+                    &self.text
+                }
+            ),
             Style::default().add_modifier(Modifier::BOLD).fg(theme.info),
         )))
     }

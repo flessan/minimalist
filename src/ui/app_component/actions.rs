@@ -50,12 +50,14 @@ impl AppComponent {
 
                 match status {
                     SyncStatus::Success => {
+                        self.connection_failed = false;
                         self.update_data_from_sync(SyncStatus::Success);
                         self.sync_component_data();
                         self.toast = Some(Toast::success(SUCCESS_SYNC_COMPLETED, &self.config.theme));
                         Action::None
                     }
                     SyncStatus::Error { message } => {
+                        self.connection_failed = true;
                         self.is_initial_sync = false;
                         self.toast = Some(Toast::error(&message, &self.config.theme));
                         Action::None
@@ -64,6 +66,7 @@ impl AppComponent {
                 }
             }
             Action::SyncFailed(error) => {
+                self.connection_failed = true;
                 info!("Sync: Failed with error: {}", error);
                 self.active_sync_task = None;
                 self.state.loading = false;
@@ -288,6 +291,7 @@ impl AppComponent {
             Action::DataLoaded {
                 selection,
                 links,
+                children,
                 kind,
                 projects,
                 labels,
@@ -323,6 +327,10 @@ impl AppComponent {
                 }
                 self.task_list.badges = std::sync::Arc::new(badges);
                 self.dialog.badges = self.task_list.badges.clone();
+                self.state.children.clear();
+                for (parent, name) in children {
+                    self.state.children.entry(parent).or_default().push(name);
+                }
                 self.state.update_data(projects, labels, sections, tasks);
 
                 if kind == LoadKind::Initial {

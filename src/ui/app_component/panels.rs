@@ -103,11 +103,17 @@ impl AppComponent {
         }
     }
     fn choose(&mut self, index: usize) -> Action {
-        let code = self.workspace.choices()[index].0;
+        let Some(&(code, _)) = self.workspace.choices().get(index) else {
+            self.workspace.menu = None;
+            return Action::None;
+        };
         self.workspace.menu = None;
         self.command(Key::Char(code))
     }
     pub(super) fn key(&mut self, mut key: KeyEvent) -> Action {
+        if key.kind == crossterm::event::KeyEventKind::Release {
+            return Action::None;
+        }
         if self.dialog.is_visible() {
             let trace = self.sync_service.is_debug_mode() && crate::ui::core::event_handler::selector_key(key);
             let result = self.dialog.handle_key_events(key);
@@ -169,6 +175,12 @@ impl AppComponent {
             if self.workspace.focus == Pane::Sidebar {
                 key.code = Key::Char(if up { 'K' } else { 'J' });
             }
+        }
+        if self.workspace.focus == Pane::Preview
+            && !self.config.ui.show_tasks
+            && matches!(key.code, Key::PageUp | Key::PageDown)
+        {
+            return self.command(if key.code == Key::PageUp { Key::Up } else { Key::Down });
         }
         if self.workspace.focus == Pane::Sidebar && key.code == Key::Enter {
             self.workspace.focus = Pane::Tasks;
@@ -301,8 +313,11 @@ impl AppComponent {
             }
         }
         if cfg.ui.preview_subtasks {
-            for child in self.state.tasks.iter().filter(|c| c.parent_uuid == Some(task.uuid)) {
-                lines.push(format!("  - {}", child.content));
+            if let Some(children) = self.state.children.get(&task.uuid) {
+                lines.push(format!("\nSubtasks ({})", children.len()));
+                for name in children {
+                    lines.push(format!("  - {name}"));
+                }
             }
         }
         lines.join("\n")
@@ -391,6 +406,8 @@ impl AppComponent {
                 (notice.text.as_str(), notice.color)
             } else if self.sync_service.is_debug_mode() {
                 ("Offline · R reload", theme.warning)
+            } else if self.connection_failed {
+                ("Sync failed · cache", theme.danger)
             } else {
                 ("Todoist", theme.info)
             };
@@ -405,6 +422,7 @@ impl AppComponent {
             );
         }
         self.draw_footer(f, foot);
+        let theme = &self.config.theme;
         if let Some(index) = self.workspace.menu {
             let choices = self.workspace.choices();
             let popup = crate::ui::layout::LayoutManager::centered_rect_lines(50, choices.len() as u16 + 2, body);

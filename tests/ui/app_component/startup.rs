@@ -119,6 +119,7 @@ async fn offline_app_routes_tab_to_the_visible_project_field() {
         labels: vec![],
         tasks: vec![],
         links: vec![],
+        children: vec![],
         sections: vec![],
     })
     .await;

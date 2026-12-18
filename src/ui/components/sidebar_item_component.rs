@@ -37,6 +37,7 @@ pub trait SidebarItem {
         &'a self,
         current_selection: &'a SidebarSelection,
         is_selected: bool,
+        plain: bool,
         theme: &'a Theme,
     ) -> ListItem<'a>;
 
@@ -55,6 +56,7 @@ impl SidebarItem for SidebarItemType {
         &'a self,
         current_selection: &'a SidebarSelection,
         show_colors: bool,
+        plain: bool,
         theme: &'a Theme,
     ) -> ListItem<'a> {
         match self {
@@ -74,7 +76,7 @@ impl SidebarItem for SidebarItemType {
                 };
 
                 ListItem::new(Line::from(vec![
-                    Span::styled(icon.to_string(), style),
+                    Span::styled(if plain { String::new() } else { format!("{icon} ") }, style),
                     Span::styled(name.clone(), style),
                 ]))
             }
@@ -104,7 +106,7 @@ impl SidebarItem for SidebarItemType {
                     ""
                 };
 
-                let icon = if project.is_favorite {
+                let icon = if project.is_favorite && !plain {
                     PROJECT_FAVORITE
                 } else {
                     PROJECT_REGULAR
@@ -114,12 +116,20 @@ impl SidebarItem for SidebarItemType {
 
                 // Add fold arrow if project has children
                 if *has_children {
-                    let arrow = if *is_expanded { "▼ " } else { "▶ " };
+                    let arrow = match (plain, *is_expanded) {
+                        (true, true) => "- ",
+                        (true, false) => "+ ",
+                        (false, true) => "▼ ",
+                        (false, false) => "▶ ",
+                    };
                     spans.push(Span::styled(arrow, style));
                 }
 
                 if !tree_prefix.is_empty() {
-                    spans.push(Span::styled(tree_prefix, Style::default().fg(theme.text_muted)));
+                    spans.push(Span::styled(
+                        if plain { "+-" } else { tree_prefix },
+                        Style::default().fg(theme.text_muted),
+                    ));
                 }
                 let icon_style = if show_colors {
                     project
@@ -148,7 +158,7 @@ impl SidebarItem for SidebarItemType {
                 };
 
                 ListItem::new(Line::from(vec![
-                    Span::styled(LABEL, style),
+                    Span::styled(if plain { "@" } else { LABEL }, style),
                     Span::styled(label.name.clone(), style),
                 ]))
             }

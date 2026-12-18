@@ -46,6 +46,7 @@ pub struct AppComponent {
 
     // Simple UI state
     should_quit: bool,
+    connection_failed: bool,
     active_sync_task: Option<TaskId>,
     is_initial_sync: bool,
     last_sync_attempt: Option<Instant>,
@@ -88,6 +89,7 @@ impl AppComponent {
             sidebar_visible: config.ui.sidebar_visible,
             config,
             should_quit: false,
+            connection_failed: false,
             active_sync_task: None,
             is_initial_sync: false,
             last_sync_attempt: None,
@@ -164,6 +166,8 @@ impl AppComponent {
     fn sync_component_data(&mut self) {
         // Update sidebar
         self.sidebar.selection = self.state.sidebar_selection;
+        self.sidebar.plain_icons = self.config.ui.icon_mode == "plain";
+        self.task_list.keys = self.config.keybindings.clone();
         self.sidebar.show_project_colors = self.config.display.show_project_colors;
         self.sidebar.update_data(self.state.projects.clone(), self.state.labels.clone());
         self.sidebar.update_theme(self.config.theme.clone());

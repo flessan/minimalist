@@ -43,6 +43,7 @@ pub struct SidebarComponent {
     scrollbar_helper: ScrollbarHelper,
     theme: Theme,
     pub focused: bool,
+    pub plain_icons: bool,
     pub show_project_colors: bool,
 }
 
@@ -67,6 +68,7 @@ impl SidebarComponent {
             scrollbar_helper: ScrollbarHelper::new(),
             theme: Theme::default(),
             focused: false,
+            plain_icons: false,
             show_project_colors: false,
         }
     }
@@ -401,7 +403,7 @@ impl Component for SidebarComponent {
         let all_items: Vec<ListItem> = self
             .items
             .iter()
-            .map(|item| item.render(&self.selection, self.show_project_colors, &self.theme))
+            .map(|item| item.render(&self.selection, self.show_project_colors, self.plain_icons, &self.theme))
             .collect();
 
         // Calculate areas for list and scrollbar using helper

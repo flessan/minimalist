@@ -72,6 +72,8 @@ pub struct SyncService {
     backend_uuid: Uuid,
     storage: Arc<Mutex<LocalStorage>>,
     sync_in_progress: Arc<Mutex<bool>>,
+    // An older in-flight snapshot must not delete a newly created local row.
+    snapshot_guard: Arc<Mutex<()>>,
     debug_mode: bool,
 }
 
@@ -100,6 +102,7 @@ impl SyncService {
             backend_uuid,
             storage,
             sync_in_progress: Arc::new(Mutex::new(false)),
+            snapshot_guard: Arc::new(Mutex::new(())),
             debug_mode: false,
         }
     }
@@ -148,6 +151,7 @@ impl SyncService {
             backend_uuid,
             storage,
             sync_in_progress: Arc::new(Mutex::new(false)),
+            snapshot_guard: Arc::new(Mutex::new(())),
             debug_mode,
         })
     }
@@ -209,6 +213,7 @@ impl SyncService {
 
     /// Internal sync implementation
     async fn perform_sync(&self) -> Result<SyncStatus> {
+        let _snapshot = self.snapshot_guard.lock().await;
         info!("🔄 Starting sync process...");
 
         // One backend, four requests in flight at once. Each arm below keeps its own error

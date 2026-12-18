@@ -173,16 +173,18 @@ impl TaskManager {
                         SidebarSelection::Label(uuid) => sync_service.get_tasks_with_label(uuid).await,
                     };
 
-                    let (tasks, links) = match (tasks, sync_service.task_links().await) {
-                        (Ok(tasks), Ok(links)) => (tasks, links),
-                        (Err(e), _) | (_, Err(e)) => {
-                            let _ = action_sender
-                                .send(Action::LoadFailed(format!("Failed to load tasks and labels: {e:#}")));
-                            return;
-                        }
-                    };
+                    let (tasks, links, children) =
+                        match (tasks, sync_service.task_links().await, sync_service.child_names().await) {
+                            (Ok(tasks), Ok(links), Ok(children)) => (tasks, links, children),
+                            (Err(e), _, _) | (_, Err(e), _) | (_, _, Err(e)) => {
+                                let _ = action_sender
+                                    .send(Action::LoadFailed(format!("Failed to load tasks and labels: {e:#}")));
+                                return;
+                            }
+                        };
                     let _ = action_sender.send(Action::DataLoaded {
                         selection: sidebar_selection,
+                        children,
                         links,
                         kind,
                         projects,
