@@ -96,7 +96,7 @@ fn render_scrollable_message_dialog(
     }
 }
 
-pub fn render_delete_confirmation_dialog(f: &mut Frame, area: Rect, item_type: &str, theme: &Theme) {
+pub fn render_delete_confirmation_dialog(f: &mut Frame, area: Rect, item_type: &str, theme: &Theme) -> (Rect, Rect) {
     let dialog_area = LayoutManager::centered_rect_lines(60, 8, area);
     f.render_widget(Clear, dialog_area);
 
@@ -127,29 +127,10 @@ pub fn render_delete_confirmation_dialog(f: &mut Frame, area: Rect, item_type: &
         .style(Style::default().fg(theme.text))
         .alignment(Alignment::Center);
 
-    // Enhanced instructions with color-coded shortcuts
-    let instructions = vec![
-        ("Enter", theme.danger, " Delete"),
-        (" • ", theme.border_dim, ""),
-        ("Esc", theme.success, " Cancel"),
-    ];
-
-    let mut instruction_text = Vec::new();
-    for (key, color, desc) in instructions {
-        instruction_text.push(ratatui::text::Span::styled(
-            key,
-            Style::default().fg(color).add_modifier(Modifier::BOLD),
-        ));
-        instruction_text.push(ratatui::text::Span::styled(desc, Style::default().fg(theme.border_dim)));
-    }
-
-    let instructions_paragraph =
-        Paragraph::new(ratatui::text::Line::from(instruction_text)).alignment(Alignment::Center);
-
     // Render all components
     f.render_widget(main_block, dialog_area);
     f.render_widget(message_paragraph, chunks[0]);
-    f.render_widget(instructions_paragraph, chunks[2]);
+    super::task_dialogs::buttons(f, chunks[2], "Enter · Delete", theme)
 }
 
 pub fn render_info_dialog(
@@ -192,6 +173,7 @@ pub fn render_help_dialog(
     scroll_offset: usize,
     scrollbar_state: &mut ScrollbarState,
     theme: &Theme,
+    keys: &crate::config::Keybindings,
 ) {
     let help_content = r"
 MINIMALIST - Todoist Terminal Client
@@ -199,6 +181,11 @@ MINIMALIST - Todoist Terminal Client
 
 NAVIGATION
 ----------
+Tab / ⇧Tab  Cycle visible panels
+← / →       Previous / next panel
+v           Toggle detail view
+m           Context menu for focused panel
+PgUp/PgDn   Earlier/later date in new task form
 j/k, ↓/↑    Navigate tasks (down/up)
 J/K, ⇧↓/⇧↑  Navigate sidebar entries (down/up)
 H/L         Collapse/expand the folder under the sidebar cursor
@@ -281,7 +268,17 @@ Press 'Esc', '?' or 'h' to close this help panel
         help_area.height.saturating_sub(margin_y * 2),
     );
 
-    let lines: Vec<&str> = help_content.lines().collect();
+    let mapped: Vec<_> = help_content
+        .lines()
+        .map(|line| {
+            let mut chars = line.chars();
+            match chars.next() {
+                Some(c) if chars.as_str().starts_with("  ") => format!("{}{}", keys.key(c), chars.as_str()),
+                _ => line.to_string(),
+            }
+        })
+        .collect();
+    let lines: Vec<_> = mapped.iter().map(String::as_str).collect();
     let total_lines = lines.len();
     let visible_height = help_content_area.height.saturating_sub(2) as usize;
 

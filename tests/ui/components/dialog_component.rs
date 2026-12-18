@@ -98,7 +98,9 @@ fn creation_cycles_inbox_and_preserves_typed_content() {
     press(&mut dialog, KeyCode::BackTab);
     assert_eq!(dialog.selected_task_project_uuid, Some(work.uuid));
     dialog.handle_key_events(KeyEvent::new(KeyCode::Tab, KeyModifiers::SHIFT));
-    assert!(matches!(press(&mut dialog,KeyCode::Enter),Action::CreateTask{project_uuid:None,content} if content=="x"));
+    assert!(
+        matches!(press(&mut dialog,KeyCode::Enter),Action::CreateTask{project_uuid:None,content,..} if content=="x")
+    );
 }
 
 #[test]

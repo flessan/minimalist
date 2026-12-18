@@ -99,6 +99,32 @@ impl TaskManager {
         task_id
     }
 
+    pub fn spawn_creation(
+        &mut self,
+        service: SyncService,
+        content: String,
+        project: Option<uuid::Uuid>,
+        origin: SidebarSelection,
+        due: Option<String>,
+        labels: Vec<String>,
+    ) {
+        let id = self.next_task_id;
+        self.next_task_id += 1;
+        let tx = self.action_sender.clone();
+        let handle = tokio::spawn(async move {
+            let result = service.create_scheduled(&content, project, due, labels).await;
+            let _ = tx.send(match result {
+                Ok(row) => Action::Created {
+                    task: row.uuid,
+                    project: row.project_uuid,
+                    due: row.due_date,
+                    origin,
+                },
+                Err(e) => Action::LoadFailed(format!("Create: {e:#}")),
+            });
+        });
+        self.insert(id, handle, TaskKind::Operation);
+    }
     /// Drop the bookkeeping for tasks that have finished, returning how many went.
     /// Results travel over the action channel, so there is nothing here to collect.
     pub fn cleanup_finished_tasks(&mut self) -> usize {

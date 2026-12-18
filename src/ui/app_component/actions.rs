@@ -114,15 +114,73 @@ impl AppComponent {
                 Action::None
             }
             // Task operations with background execution
-            Action::CreateTask { content, project_uuid } => {
-                match project_uuid {
-                    Some(uuid) => info!("Task: Creating '{}' in project {}", content, uuid),
-                    None => info!("Task: Creating '{}' in inbox", content),
+            Action::CreateTask {
+                content,
+                project_uuid,
+                origin,
+                due,
+            } => {
+                if self.sync_service.is_debug_mode() {
+                    self.toast = Some(Toast::error("Offline: cannot create tasks", &self.config.theme));
+                    return Action::None;
                 }
-                self.spawn(Operation::CreateTask {
-                    content,
-                    project: project_uuid,
-                });
+                let labels = if let SidebarSelection::Label(id) = origin {
+                    let Some(label) = self.state.labels.iter().find(|l| l.uuid == id) else {
+                        self.toast = Some(Toast::error("Label no longer exists", &self.config.theme));
+                        return Action::None;
+                    };
+                    vec![label.name.clone()]
+                } else {
+                    vec![]
+                };
+                self.task_manager
+                    .spawn_creation(self.sync_service.clone(), content, project_uuid, origin, due, labels);
+                Action::None
+            }
+            Action::Reveal(id, project) => {
+                self.state.sidebar_selection = SidebarSelection::Project(project);
+                self.schedule_data_load(LoadKind::Created(id));
+                Action::None
+            }
+            Action::Created {
+                task,
+                project,
+                origin,
+                due,
+            } => {
+                use crate::utils::datetime;
+                let mut target = self
+                    .state
+                    .projects
+                    .iter()
+                    .find(|p| p.uuid == project)
+                    .map_or_else(|| "Inbox".into(), |p| p.name.clone());
+                let view = match origin {
+                    SidebarSelection::Label(id) => {
+                        if let Some(label) = self.state.labels.iter().find(|l| l.uuid == id) {
+                            target.push_str(&format!(" @{}", label.name));
+                        }
+                        origin
+                    }
+                    SidebarSelection::Project(_) => SidebarSelection::Project(project),
+                    SidebarSelection::Upcoming => origin,
+                    _ if due == Some(datetime::format_today()) => SidebarSelection::Today,
+                    _ if due == Some(datetime::format_date_with_offset(1)) => SidebarSelection::Tomorrow,
+                    _ if due.is_some() => SidebarSelection::Upcoming,
+                    _ => SidebarSelection::Project(project),
+                };
+                if let Some(date) = due.and_then(|s| datetime::parse_date(&s).ok()) {
+                    target.push_str(&format!(" · {}", date.format(&self.config.display.date_format)));
+                }
+                self.toast = Some(Toast::success(&format!("Created in {target}"), &self.config.theme));
+                if self.state.sidebar_selection == origin {
+                    self.is_initial_sync = false;
+                    self.state.sidebar_selection = view;
+                    self.sidebar.selection = view;
+                    self.schedule_data_load(LoadKind::Created(task));
+                } else {
+                    self.schedule_data_load(LoadKind::Background);
+                }
                 Action::None
             }
             Action::CompleteTask(task) => {
@@ -251,6 +309,7 @@ impl AppComponent {
                 self.state.loading = false;
                 // Read before the rebuild: the task list still holds the pre-reload items.
                 let anchor = match kind {
+                    LoadKind::Created(id) => Some(id),
                     LoadKind::Background => self.task_list.get_selected_task().map(|task| task.uuid),
                     _ => None,
                 };
@@ -281,6 +340,14 @@ impl AppComponent {
 
                 if let Some(task_uuid) = anchor {
                     self.task_list.select_task(task_uuid);
+                    if matches!(kind, LoadKind::Created(_))
+                        && self.task_list.get_selected_task().is_none_or(|t| t.uuid != task_uuid)
+                    {
+                        self.toast = Some(Toast::error(
+                            "Saved outside this filter. Use search or sync.",
+                            &self.config.theme,
+                        ));
+                    }
                 }
                 Action::None
             }

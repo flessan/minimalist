@@ -1,6 +1,7 @@
 name: CI
 
 on:
+  workflow_dispatch:
   push:
     branches: [ main, master, "arena/**" ]
   pull_request:
@@ -67,6 +68,14 @@ jobs:
         python3 tests/linux_tui.py
         bash tests/launcher.sh
 
+    - uses: actions/upload-artifact@v4
+      if: matrix.os == 'ubuntu-latest' && matrix.rust == 'stable'
+      with:
+        name: minimalist-linux-x86_64-${{ github.sha }}
+        path: target/release/minimalist
+        if-no-files-found: error
+        retention-days: 14
+
     - name: Smoke test (no token) --help and --version
       run: |
         cargo run -- --help
@@ -120,3 +129,15 @@ jobs:
           test -x /usr/bin/minimalist-launch
           pacman -R --noconfirm minimalist
           test ! -e /usr/bin/minimalist-launch
+      - name: Generate package checksum
+        working-directory: packaging/arch
+        run: sha256sum *.pkg.tar.zst > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: minimalist-arch-x86_64-${{ github.sha }}
+          path: |
+            packaging/arch/*.pkg.tar.zst
+            packaging/arch/SHA256SUMS
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14

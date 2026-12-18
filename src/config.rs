@@ -18,6 +18,9 @@ pub struct Config {
     pub display: DisplayConfig,
     pub logging: LoggingConfig,
     pub theme: Theme,
+    pub keybindings: Keybindings,
+    #[serde(skip)]
+    pub shortcut_warnings: Vec<String>,
 }
 
 /// Mirrors [`Config`], but with `theme` left unvalidated so a malformed color value
@@ -30,6 +33,7 @@ struct RawConfig {
     display: DisplayConfig,
     logging: LoggingConfig,
     theme: RawTheme,
+    keybindings: std::collections::BTreeMap<String, toml::Value>,
 }
 
 /// UI configuration
@@ -45,6 +49,16 @@ pub struct UiConfig {
     pub sidebar_width: u16,
     /// Show sidebar on startup
     pub sidebar_visible: bool,
+    pub layout: String,
+    pub preview_width: u16,
+    pub show_preview: bool,
+    pub show_tasks: bool,
+    pub show_status_bar: bool,
+    pub show_footer: bool,
+    pub icon_mode: String,
+    pub preview_description: bool,
+    pub preview_labels: bool,
+    pub preview_subtasks: bool,
 }
 
 /// Sync configuration
@@ -69,6 +83,8 @@ pub struct DisplayConfig {
     pub show_durations: bool,
     /// Show task labels
     pub show_labels: bool,
+    #[serde(skip)]
+    pub plain_icons: bool,
     pub show_project_colors: bool,
 }
 
@@ -87,6 +103,16 @@ impl Default for UiConfig {
             mouse_enabled: true,
             sidebar_width: SIDEBAR_DEFAULT_WIDTH,
             sidebar_visible: true,
+            layout: "auto".into(),
+            preview_width: 38,
+            show_preview: true,
+            show_tasks: true,
+            show_status_bar: true,
+            show_footer: true,
+            icon_mode: "unicode".into(),
+            preview_description: true,
+            preview_labels: true,
+            preview_subtasks: true,
         }
     }
 }
@@ -107,6 +133,7 @@ impl Default for DisplayConfig {
             show_descriptions: true,
             show_durations: true,
             show_labels: true,
+            plain_icons: false,
             show_project_colors: false,
         }
     }
@@ -143,7 +170,10 @@ impl Config {
 
         let (theme, warnings) = Theme::from_raw(raw.theme, &content);
 
+        let (keybindings, shortcut_warnings) = Keybindings::load(raw.keybindings);
         let config = Config {
+            keybindings,
+            shortcut_warnings,
             ui: raw.ui,
             sync: raw.sync,
             display: raw.display,
@@ -176,6 +206,22 @@ impl Config {
 
     /// Validate configuration values
     pub fn validate(&self) -> Result<()> {
+        anyhow::ensure!(
+            matches!(self.ui.icon_mode.as_str(), "unicode" | "plain"),
+            "ui.icon_mode must be unicode or plain"
+        );
+        anyhow::ensure!(
+            matches!(self.ui.layout.as_str(), "auto" | "split"),
+            "ui.layout must be auto or split"
+        );
+        anyhow::ensure!(
+            (20..=100).contains(&self.ui.preview_width),
+            "ui.preview_width must be 20–100 columns"
+        );
+        anyhow::ensure!(
+            self.ui.show_tasks || self.ui.show_preview,
+            "Enable at least one of ui.show_tasks or ui.show_preview"
+        );
         // Validate UI settings
         if self.ui.sidebar_width < SIDEBAR_MIN_WIDTH || self.ui.sidebar_width > SIDEBAR_MAX_WIDTH {
             anyhow::bail!(
@@ -250,5 +296,68 @@ impl Config {
     /// Get the default config file path
     pub fn get_default_config_path() -> Result<PathBuf> {
         Ok(Self::get_xdg_config_dir()?.join("config.toml"))
+    }
+}
+
+const BINDINGS: &[(&str, char)] = &[
+    ("quit", 'q'),
+    ("search", '/'),
+    ("create_task", 'a'),
+    ("edit_task", 'e'),
+    ("delete_task", 'd'),
+    ("refresh", 'r'),
+    ("toggle_sidebar", 'b'),
+    ("preview", 'v'),
+    ("menu", 'm'),
+    ("create_project", 'A'),
+    ("edit_entry", 'E'),
+    ("delete_entry", 'D'),
+];
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Keybindings(std::collections::BTreeMap<String, char>);
+impl Default for Keybindings {
+    fn default() -> Self {
+        Self(BINDINGS.iter().map(|&(name, c)| (name.into(), c)).collect())
+    }
+}
+impl Keybindings {
+    fn load(raw: std::collections::BTreeMap<String, toml::Value>) -> (Self, Vec<String>) {
+        let mut result = Self::default();
+        let mut warnings = Vec::new();
+        for (name, value) in raw {
+            let Some(&old) = result.0.get(&name) else {
+                warnings.push(format!("Unknown shortcut: {name}"));
+                continue;
+            };
+            let key = value.as_str().and_then(|s| s.parse::<char>().ok());
+            match key {
+                Some(c) if c == old => {}
+                Some(c)
+                    if c.is_ascii_graphic()
+                        && !"jkjKJHL?hpGtTwWR".contains(c)
+                        && !BINDINGS.iter().any(|&(_, k)| k == c)
+                        && !result.0.values().any(|&k| k == c) =>
+                {
+                    result.0.insert(name, c);
+                }
+                _ => warnings.push(format!("Invalid or reserved keybindings.{name}; using {old}")),
+            }
+        }
+        (result, warnings)
+    }
+    pub fn key(&self, canonical: char) -> char {
+        BINDINGS
+            .iter()
+            .find(|&&(_, k)| k == canonical)
+            .and_then(|(name, _)| self.0.get(*name))
+            .copied()
+            .unwrap_or(canonical)
+    }
+    pub fn resolve(&self, input: char) -> Option<char> {
+        if let Some(&(_, canonical)) = BINDINGS.iter().find(|&&(_, k)| self.key(k) == input) {
+            return Some(canonical);
+        }
+        (!BINDINGS.iter().any(|&(_, c)| c == input)).then_some(input)
     }
 }

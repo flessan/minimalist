@@ -52,6 +52,7 @@ pub struct TaskListComponent {
     pub display_config: DisplayConfig,
     scrollbar_helper: ScrollbarHelper,
     theme: Theme,
+    pub focused: bool,
 }
 
 impl Default for TaskListComponent {
@@ -76,6 +77,7 @@ impl TaskListComponent {
             display_config: DisplayConfig::default(),
             scrollbar_helper: ScrollbarHelper::new(),
             theme: Theme::default(),
+            focused: false,
         }
     }
 
@@ -654,7 +656,11 @@ impl Component for TaskListComponent {
                     "Tasks"
                 })
                 .title_style(Style::default().fg(self.theme.text))
-                .border_style(Style::default().fg(self.theme.border)),
+                .border_style(Style::default().fg(if self.focused {
+                    self.theme.accent
+                } else {
+                    self.theme.border
+                })),
         );
 
         // Update scrollbar state with current position and viewport info

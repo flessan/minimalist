@@ -42,6 +42,7 @@ pub struct SidebarComponent {
     scroll_position: usize, // Virtual scroll position for view
     scrollbar_helper: ScrollbarHelper,
     theme: Theme,
+    pub focused: bool,
     pub show_project_colors: bool,
 }
 
@@ -65,6 +66,7 @@ impl SidebarComponent {
             scroll_position: 0,
             scrollbar_helper: ScrollbarHelper::new(),
             theme: Theme::default(),
+            focused: false,
             show_project_colors: false,
         }
     }
@@ -101,11 +103,6 @@ impl SidebarComponent {
             selection: SidebarSelection::Upcoming,
         });
 
-        // Add labels
-        for label in &self.labels {
-            self.items.push(SidebarItemType::Label { label: label.clone() });
-        }
-
         // Walk the actual tree, not just one parent level. Orphans remain accessible.
         let ids: std::collections::HashSet<_> = self.projects.iter().map(|p| p.uuid).collect();
         let mut children = HashMap::<_, Vec<&project::Model>>::new();
@@ -137,6 +134,9 @@ impl SidebarComponent {
                     stack.push((child, depth + 1, i + 1 == nodes.len()));
                 }
             }
+        }
+        for label in &self.labels {
+            self.items.push(SidebarItemType::Label { label: label.clone() });
         }
     }
 
@@ -394,9 +394,6 @@ impl Component for SidebarComponent {
     }
 
     fn render(&mut self, f: &mut Frame, rect: Rect) {
-        // Rebuild items list to ensure it's current
-        self.build_item_list();
-
         // Ensure list state is synced with current selection (do this before borrowing items)
         self.update_list_state();
 
@@ -424,8 +421,13 @@ impl Component for SidebarComponent {
                     .border_type(BorderType::Rounded)
                     .title("Minimalist")
                     .title_style(Style::default().fg(self.theme.text))
-                    .border_style(Style::default().fg(self.theme.border)),
+                    .border_style(Style::default().fg(if self.focused {
+                        self.theme.accent
+                    } else {
+                        self.theme.border
+                    })),
             )
+            .highlight_style(Style::default().bg(self.theme.selection_bg))
             .style(Style::default().fg(self.theme.text));
 
         f.render_stateful_widget(list, list_area, &mut self.list_state);

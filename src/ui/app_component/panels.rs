@@ -1,0 +1,490 @@
+//! Panel focus, hit testing and transient menus. Rectangles always come from the last draw.
+use super::*;
+use crossterm::event::{KeyCode as Key, KeyModifiers, MouseButton, MouseEvent, MouseEventKind as Mouse};
+use ratatui::{
+    style::Style,
+    widgets::{Block, Clear, Paragraph, Wrap},
+};
+
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+enum Pane {
+    Sidebar,
+    #[default]
+    Tasks,
+    Preview,
+}
+#[derive(Default)]
+pub(super) struct Workspace {
+    focus: Pane,
+    sidebar: Rect,
+    tasks: Rect,
+    preview: Rect,
+    footer: Vec<(Rect, char)>,
+    menu: Option<usize>,
+    menu_rows: Vec<Rect>,
+    detail: bool,
+    offset: u16,
+    selected: Option<Uuid>,
+}
+impl Workspace {
+    fn cycle(&mut self, back: bool) {
+        for _ in 0..3 {
+            self.focus = match (self.focus, back) {
+                (Pane::Sidebar, false) | (Pane::Preview, true) => Pane::Tasks,
+                (Pane::Tasks, false) | (Pane::Sidebar, true) => Pane::Preview,
+                _ => Pane::Sidebar,
+            };
+            let area = match self.focus {
+                Pane::Sidebar => self.sidebar,
+                Pane::Tasks => self.tasks,
+                Pane::Preview => self.preview,
+            };
+            if !area.is_empty() {
+                break;
+            }
+        }
+    }
+    fn scroll(&mut self, up: bool) {
+        self.offset = if up {
+            self.offset.saturating_sub(1)
+        } else {
+            self.offset.saturating_add(1)
+        };
+    }
+    fn choices(&self) -> &'static [(char, &'static str)] {
+        if self.focus == Pane::Sidebar {
+            &[('a', "New task"), ('A', "New project"), ('E', "Rename"), ('D', "Delete")]
+        } else {
+            &[
+                ('v', "Details"),
+                ('e', "Edit"),
+                (' ', "Toggle completion"),
+                ('p', "Priority"),
+                ('d', "Delete"),
+            ]
+        }
+    }
+}
+impl AppComponent {
+    pub fn selected_task_id(&self) -> Option<Uuid> {
+        self.task_list.get_selected_task().map(|t| t.uuid)
+    }
+    fn command(&mut self, code: Key) -> Action {
+        match code {
+            Key::Char('m') => {
+                self.workspace.menu = Some(0);
+                Action::None
+            }
+            Key::Char('v') => {
+                self.workspace.detail = !self.workspace.detail;
+                self.workspace.focus = if self.workspace.detail {
+                    Pane::Preview
+                } else {
+                    Pane::Tasks
+                };
+                Action::None
+            }
+            Key::Esc if self.workspace.detail => self.command(Key::Char('v')),
+            Key::Char('a') => Action::ShowDialog(DialogType::TaskCreation {
+                default_project_uuid: match self.state.sidebar_selection {
+                    SidebarSelection::Project(id) => Some(id),
+                    _ => None,
+                },
+            }),
+            _ => {
+                let key = KeyEvent::new(code, KeyModifiers::NONE);
+                let action = self.task_list.handle_key_events(key);
+                if matches!(action, Action::None) {
+                    self.handle_global_key(key)
+                } else {
+                    action
+                }
+            }
+        }
+    }
+    fn choose(&mut self, index: usize) -> Action {
+        let code = self.workspace.choices()[index].0;
+        self.workspace.menu = None;
+        self.command(Key::Char(code))
+    }
+    pub(super) fn key(&mut self, mut key: KeyEvent) -> Action {
+        if self.dialog.is_visible() {
+            let trace = self.sync_service.is_debug_mode() && crate::ui::core::event_handler::selector_key(key);
+            let result = self.dialog.handle_key_events(key);
+            if trace {
+                info!(
+                    "selector: projects={} selected={:?} parent_index={:?}",
+                    self.dialog.projects.len(),
+                    self.dialog.selected_task_project_uuid,
+                    self.dialog.selected_parent_project_index
+                );
+            }
+            return result;
+        }
+        if let Some(i) = self.workspace.menu {
+            let n = self.workspace.choices().len();
+            match key.code {
+                Key::Esc => self.workspace.menu = None,
+                Key::Enter => return self.choose(i),
+                Key::Down | Key::Char('j') => self.workspace.menu = Some((i + 1) % n),
+                Key::Up | Key::Char('k') => self.workspace.menu = Some((i + n - 1) % n),
+                Key::Char(c) => {
+                    if let Some(index) = self
+                        .workspace
+                        .choices()
+                        .iter()
+                        .position(|(k, _)| self.config.keybindings.key(*k) == c)
+                    {
+                        return self.choose(index);
+                    }
+                }
+                _ => {}
+            }
+            return Action::None;
+        }
+        if matches!(key.code, Key::Tab | Key::BackTab | Key::Left | Key::Right) {
+            self.workspace
+                .cycle(matches!(key.code, Key::BackTab | Key::Left) || key.modifiers.contains(KeyModifiers::SHIFT));
+            return Action::None;
+        }
+        if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == Key::Char('c') {
+            return Action::Quit;
+        }
+        if let Key::Char(c) = key.code {
+            let Some(mapped) = self.config.keybindings.resolve(c) else {
+                return Action::None;
+            };
+            key.code = Key::Char(mapped);
+        }
+        let direction = match key.code {
+            Key::Down | Key::Char('j') => Some(false),
+            Key::Up | Key::Char('k') => Some(true),
+            _ => None,
+        };
+        if let Some(up) = direction {
+            if self.workspace.focus == Pane::Preview && !key.modifiers.contains(KeyModifiers::SHIFT) {
+                self.workspace.scroll(up);
+                return Action::None;
+            }
+            if self.workspace.focus == Pane::Sidebar {
+                key.code = Key::Char(if up { 'K' } else { 'J' });
+            }
+        }
+        if self.workspace.focus == Pane::Sidebar && key.code == Key::Enter {
+            self.workspace.focus = Pane::Tasks;
+            return Action::None;
+        }
+        let action = self.sidebar.handle_key_events(key);
+        if !matches!(action, Action::None) {
+            return action;
+        }
+        self.command(key.code)
+    }
+    pub(super) fn mouse(&mut self, mut mouse: MouseEvent) -> Action {
+        if !self.config.ui.mouse_enabled {
+            return Action::None;
+        }
+        if self.dialog.is_visible() {
+            return self.dialog.handle_mouse(mouse);
+        }
+        let point = (mouse.column, mouse.row).into();
+        let right = mouse.kind == Mouse::Down(MouseButton::Right);
+        let click = right || mouse.kind == Mouse::Down(MouseButton::Left);
+        if self.workspace.menu.is_some() {
+            if click {
+                if let Some(i) = self.workspace.menu_rows.iter().position(|r| r.contains(point)) {
+                    return self.choose(i);
+                }
+                self.workspace.menu = None;
+            } else if matches!(mouse.kind, Mouse::ScrollDown | Mouse::ScrollUp) {
+                return self.key(KeyEvent::new(
+                    if mouse.kind == Mouse::ScrollUp {
+                        Key::Up
+                    } else {
+                        Key::Down
+                    },
+                    KeyModifiers::NONE,
+                ));
+            }
+            return Action::None;
+        }
+        if click {
+            if let Some(&(_, c)) = self.workspace.footer.iter().find(|(r, _)| r.contains(point)) {
+                return self.command(Key::Char(c));
+            }
+        }
+        if right {
+            mouse.kind = Mouse::Down(MouseButton::Left);
+        }
+        let ws = &mut self.workspace;
+        let action = if ws.sidebar.contains(point) {
+            if click {
+                ws.focus = Pane::Sidebar;
+            }
+            self.sidebar.handle_mouse(mouse, ws.sidebar)
+        } else if ws.tasks.contains(point) {
+            if click {
+                ws.focus = Pane::Tasks;
+            }
+            self.task_list.handle_mouse(mouse, ws.tasks)
+        } else if ws.preview.contains(point) {
+            if click {
+                ws.focus = Pane::Preview;
+            } else {
+                ws.scroll(mouse.kind == Mouse::ScrollUp);
+            }
+            Action::None
+        } else {
+            return Action::None;
+        };
+        if right {
+            ws.menu = Some(0);
+        }
+        action
+    }
+    fn view_name(&self) -> String {
+        match self.state.sidebar_selection {
+            SidebarSelection::Today => "Today".into(),
+            SidebarSelection::Tomorrow => "Tomorrow".into(),
+            SidebarSelection::Upcoming => "Upcoming".into(),
+            SidebarSelection::Project(id) => self
+                .state
+                .projects
+                .iter()
+                .find(|p| p.uuid == id)
+                .map(|p| format!("#{}", p.name))
+                .unwrap_or_default(),
+            SidebarSelection::Label(id) => self
+                .state
+                .labels
+                .iter()
+                .find(|l| l.uuid == id)
+                .map(|l| format!("@{}", l.name))
+                .unwrap_or_default(),
+        }
+    }
+    fn preview_body(&self) -> String {
+        let Some(task) = self.task_list.get_selected_task() else {
+            return "Select a task to inspect its details".into();
+        };
+        let cfg = &self.config;
+        let date = task
+            .due_datetime
+            .as_deref()
+            .map(|s| crate::utils::datetime::format_datetime(s, Some(&cfg.display)))
+            .or_else(|| {
+                task.due_date
+                    .as_deref()
+                    .and_then(|s| crate::utils::datetime::parse_date(s).ok())
+                    .map(|d| d.format(&cfg.display.date_format).to_string())
+            })
+            .unwrap_or_else(|| "No date".into());
+        let project = self
+            .state
+            .projects
+            .iter()
+            .find(|p| p.uuid == task.project_uuid)
+            .map_or("Inbox", |p| p.name.as_str());
+        let mut lines = vec![
+            task.content.clone(),
+            format!("\n#{project}"),
+            format!("P{} · {date}", 5 - task.priority),
+        ];
+        if cfg.ui.preview_labels {
+            if let Some(labels) = self.task_list.badges.get(&task.uuid) {
+                lines.push(labels.iter().map(|l| format!("@{}", l.name)).collect::<Vec<_>>().join(" "));
+            }
+        }
+        if cfg.ui.preview_description {
+            if let Some(desc) = task.description.as_ref().filter(|s| !s.is_empty()) {
+                lines.push(format!("\n{desc}"));
+            }
+        }
+        if cfg.ui.preview_subtasks {
+            for child in self.state.tasks.iter().filter(|c| c.parent_uuid == Some(task.uuid)) {
+                lines.push(format!("  - {}", child.content));
+            }
+        }
+        lines.join("\n")
+    }
+    pub(super) fn draw_panels(&mut self, f: &mut Frame, rect: Rect) {
+        let ui = &self.config.ui;
+        let theme = &self.config.theme;
+        let status =
+            rect.height >= 6 && (ui.show_status_bar || self.toast.is_some() || self.state.loading || self.is_syncing());
+        let [body, bar, foot] = Layout::vertical([
+            Constraint::Min(1),
+            Constraint::Length(status.into()),
+            Constraint::Length((ui.show_footer && rect.height >= 8).into()),
+        ])
+        .areas(rect);
+        let sidebar = if self.sidebar_visible && body.width >= 44 && !self.workspace.detail {
+            self.calculate_sidebar_width(body.width)
+        } else {
+            0
+        };
+        let remaining = body.width.saturating_sub(sidebar);
+        let right = if self.workspace.detail || !ui.show_tasks {
+            remaining
+        } else if ui.show_preview && remaining >= ui.preview_width + if ui.layout == "split" { 24 } else { 46 } {
+            ui.preview_width
+        } else {
+            0
+        };
+        let [side, tasks, preview] =
+            Layout::horizontal([Constraint::Length(sidebar), Constraint::Min(0), Constraint::Length(right)])
+                .areas(body);
+        self.workspace.sidebar = side;
+        self.workspace.tasks = tasks;
+        self.workspace.preview = preview;
+        if (side.is_empty() && self.workspace.focus == Pane::Sidebar)
+            || (preview.is_empty() && self.workspace.focus == Pane::Preview)
+        {
+            self.workspace.focus = Pane::Tasks;
+        }
+        if tasks.is_empty() && self.workspace.focus == Pane::Tasks {
+            self.workspace.focus = Pane::Preview;
+        }
+        self.sidebar.focused = self.workspace.focus == Pane::Sidebar;
+        self.task_list.focused = self.workspace.focus == Pane::Tasks;
+        if !side.is_empty() {
+            self.sidebar.render(f, side);
+        }
+        if !tasks.is_empty() {
+            self.task_list.render(f, tasks);
+        }
+        if !preview.is_empty() {
+            let text = self.preview_body();
+            let id = self.selected_task_id();
+            if self.workspace.selected != id {
+                self.workspace.selected = id;
+                self.workspace.offset = 0;
+            }
+            let color = if self.workspace.focus == Pane::Preview {
+                theme.accent
+            } else {
+                theme.border
+            };
+            let height: usize = text
+                .lines()
+                .map(|line| {
+                    ratatui::text::Line::from(line)
+                        .width()
+                        .max(1)
+                        .div_ceil(preview.width.saturating_sub(2).max(1) as usize)
+                })
+                .sum();
+            let p = Paragraph::new(text)
+                .wrap(Wrap { trim: false })
+                .block(Block::bordered().title("Details").border_style(Style::default().fg(color)))
+                .style(Style::default().fg(theme.text));
+            let limit = height.saturating_sub(preview.height.saturating_sub(2) as usize);
+            self.workspace.offset = self.workspace.offset.min(limit as u16);
+            f.render_widget(p.scroll((self.workspace.offset, 0)), preview);
+        }
+        if status {
+            let (label, color) = if self.is_syncing() {
+                ("Syncing", theme.warning)
+            } else if self.state.loading {
+                ("Loading", theme.warning)
+            } else if let Some(notice) = &self.toast {
+                (notice.text.as_str(), notice.color)
+            } else if self.sync_service.is_debug_mode() {
+                ("Offline · R reload", theme.warning)
+            } else {
+                ("Todoist", theme.info)
+            };
+            f.render_widget(
+                Paragraph::new(format!(
+                    " {label}  |  {}  ·  {} tasks",
+                    self.view_name(),
+                    self.state.tasks.len()
+                ))
+                .style(Style::default().fg(color).bg(theme.selection_bg)),
+                bar,
+            );
+        }
+        self.draw_footer(f, foot);
+        if let Some(index) = self.workspace.menu {
+            let choices = self.workspace.choices();
+            let popup = crate::ui::layout::LayoutManager::centered_rect_lines(50, choices.len() as u16 + 2, body);
+            let block = Block::bordered().title("Actions").style(Style::default().fg(theme.info));
+            let inner = block.inner(popup);
+            f.render_widget(Clear, popup);
+            f.render_widget(block, popup);
+            self.workspace.menu_rows.clear();
+            for (i, &(key, name)) in choices.iter().take(inner.height as usize).enumerate() {
+                let row = Rect::new(inner.x, inner.y + i as u16, inner.width, 1);
+                self.workspace.menu_rows.push(row);
+                let style = if i == index {
+                    Style::default().bg(theme.selection_bg).fg(theme.accent)
+                } else {
+                    Style::default().fg(theme.text)
+                };
+                f.render_widget(
+                    Paragraph::new(format!(" {}  {name}", self.config.keybindings.key(key))).style(style),
+                    row,
+                );
+            }
+        }
+    }
+    fn draw_footer(&mut self, f: &mut Frame, row: Rect) {
+        self.workspace.footer.clear();
+        if row.is_empty() {
+            return;
+        }
+        let hint = match &self.dialog.dialog_type {
+            Some(DialogType::TaskCreation { .. }) => "Tab project   PgUp/PgDn date   Enter save   Esc cancel",
+            Some(DialogType::TaskEdit { .. } | DialogType::ProjectCreation) => "Tab selector   Enter save   Esc cancel",
+            Some(DialogType::TaskSearch) => "Type to search   Click result to open   Esc close",
+            Some(DialogType::Help | DialogType::Info(_) | DialogType::Logs | DialogType::Error(_)) => {
+                "j/k scroll   Esc close"
+            }
+            Some(_) => "Enter confirm   Esc cancel",
+            None if self.workspace.menu.is_some() => "j/k choose   Enter apply   Esc back",
+            None => "",
+        };
+        if !hint.is_empty() {
+            f.render_widget(Paragraph::new(hint), row);
+            return;
+        }
+        let entries: &[(char, &str)] = if self.workspace.focus == Pane::Sidebar {
+            &[
+                ('A', "Project"),
+                ('E', "Edit"),
+                ('m', "Menu"),
+                ('b', "Hide"),
+                ('/', "Search"),
+                ('?', "Help"),
+            ]
+        } else {
+            &[
+                ('a', "Add"),
+                ('e', "Edit"),
+                ('m', "Menu"),
+                ('v', "Detail"),
+                ('/', "Search"),
+                ('?', "Help"),
+                ('q', "Quit"),
+            ]
+        };
+        let mut x = row.x;
+        for &(key, name) in entries {
+            let label = format!(" {} {name}  ", self.config.keybindings.key(key));
+            let width = label.len() as u16;
+            if x + width > row.right() {
+                break;
+            }
+            let hit = Rect::new(x, row.y, width, 1);
+            self.workspace.footer.push((hit, key));
+            f.render_widget(
+                Paragraph::new(label).style(Style::default().fg(self.config.theme.info)),
+                hit,
+            );
+            x += width;
+        }
+        if x + 10 <= row.right() {
+            f.render_widget(Paragraph::new("Tab panels"), Rect::new(x, row.y, 10, 1));
+        }
+    }
+}

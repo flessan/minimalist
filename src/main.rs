@@ -101,6 +101,9 @@ async fn main() -> Result<()> {
 
     // Initialize logger
     logger::init_logger(config.logging.enabled)?;
+    if debug_mode {
+        log::set_max_level(log::LevelFilter::Debug);
+    }
 
     for warning in &theme_warnings {
         log::warn!("{warning}");

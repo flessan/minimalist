@@ -59,6 +59,9 @@ impl Log for MinimalistLogger {
     }
 
     fn log(&self, record: &Record) {
+        if record.level() > log::Level::Info && record.target() != "minimalist::selector" {
+            return;
+        }
         let message = format!("{}", record.args());
 
         if let Ok(mut logs) = MEMORY_LOGS.lock() {

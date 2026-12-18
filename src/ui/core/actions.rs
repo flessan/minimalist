@@ -26,6 +26,7 @@ pub enum LoadKind {
     User,
     /// Background sync. Cursor re-anchors to the task it was on.
     Background,
+    Created(Uuid),
 }
 
 #[derive(Debug, Clone)]
@@ -38,7 +39,16 @@ pub enum Action {
     DeleteTask(Uuid),
     CyclePriority(Uuid),
     SetTaskDue(Uuid, Due),
+    Reveal(Uuid, Uuid),
+    Created {
+        task: Uuid,
+        project: Uuid,
+        origin: SidebarSelection,
+        due: Option<String>,
+    },
     CreateTask {
+        origin: SidebarSelection,
+        due: Option<String>,
         content: String,
         project_uuid: Option<Uuid>,
     },

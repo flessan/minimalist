@@ -87,31 +87,29 @@ where
                 app.handle_event(event_result).await?;
                 needs_render = true;
             }
-            EventType::Tick => {
-                // Process background actions on tick (less frequent)
-                let background_actions = app.process_background_actions();
+            EventType::Tick | EventType::Other => {}
+        }
+        {
+            // Process background actions on tick (less frequent)
+            let background_actions = app.process_background_actions();
 
-                for action in background_actions {
-                    // Process action through component hierarchy first
-                    let processed_action = app.update(action);
+            for action in background_actions {
+                // Process action through component hierarchy first
+                let processed_action = app.update(action);
 
-                    // Then handle app-level actions with async support
-                    match app.handle_app_action(processed_action).await {
-                        crate::ui::core::actions::Action::Quit => {
-                            return Ok(());
-                        }
-                        _ => {
-                            needs_render = true;
-                        }
+                // Then handle app-level actions with async support
+                match app.handle_app_action(processed_action).await {
+                    crate::ui::core::actions::Action::Quit => {
+                        return Ok(());
+                    }
+                    _ => {
+                        needs_render = true;
                     }
                 }
-                // Otherwise don't render on every tick, only to sweep away a stale toast.
-                if app.sweep_toast() {
-                    needs_render = true;
-                }
             }
-            EventType::Other => {
-                // Handle other event types if needed
+            // Otherwise don't render on every tick, only to sweep away a stale toast.
+            if app.sweep_toast() {
+                needs_render = true;
             }
         }
 

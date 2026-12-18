@@ -1,5 +1,6 @@
 pub mod actions;
 pub(crate) mod keys;
+mod panels;
 pub(crate) mod state;
 
 use crate::config::Config;
@@ -50,11 +51,7 @@ pub struct AppComponent {
     last_sync_attempt: Option<Instant>,
     toast: Option<Toast>,
 
-    // Layout state
-    sidebar_visible: bool,
-    sidebar_width: u16,
-    screen_width: u16,
-    screen_height: u16,
+    workspace: panels::Workspace,
 }
 
 impl AppComponent {
@@ -69,6 +66,12 @@ impl AppComponent {
         };
 
         let mut dialog = DialogComponent::new();
+        dialog.keys = config.keybindings.clone();
+        if !config.shortcut_warnings.is_empty() {
+            dialog.update(Action::ShowDialog(DialogType::Info(
+                config.shortcut_warnings.join("\n"),
+            )));
+        }
         if let Some(message) = theme::format_warnings(&theme_warnings) {
             dialog.update(Action::ShowDialog(DialogType::Info(message)));
         }
@@ -88,9 +91,7 @@ impl AppComponent {
             is_initial_sync: false,
             last_sync_attempt: None,
             toast: None,
-            sidebar_width: 30, // Default width
-            screen_width: 100, // Default width
-            screen_height: 50, // Default height
+            workspace: Default::default(),
         }
     }
 
@@ -167,6 +168,7 @@ impl AppComponent {
         self.sidebar.update_theme(self.config.theme.clone());
 
         // Update task list
+        self.config.display.plain_icons = self.config.ui.icon_mode == "plain";
         self.task_list.offline = self.sync_service.is_debug_mode();
         self.task_list.update_display_config(self.config.display.clone());
         self.task_list.update_theme(self.config.theme.clone());
@@ -284,7 +286,6 @@ impl AppComponent {
 
         // Process all available background actions
         while let Ok(action) = self.background_action_rx.try_recv() {
-            info!("Background: Received action {:?}", action);
             actions.push(action);
         }
 
@@ -305,53 +306,9 @@ impl AppComponent {
     /// Process an event through the component hierarchy
     pub async fn handle_event(&mut self, event_type: EventType) -> anyhow::Result<()> {
         let action = match event_type {
-            EventType::Mouse(mouse) => {
-                if !self.dialog.is_visible() {
-                    if self.sidebar_visible && mouse.column < self.sidebar_width {
-                        // Mouse is in sidebar area
-                        let sidebar_area = Rect::new(0, 0, self.sidebar_width, self.screen_height);
-                        self.sidebar.handle_mouse(mouse, sidebar_area)
-                    } else {
-                        // Mouse is in task list area - calculate proper width
-                        let task_list_width = self.screen_width.saturating_sub(self.sidebar_width).max(1);
-                        let task_list_area = Rect::new(self.sidebar_width, 0, task_list_width, self.screen_height);
-                        self.task_list.handle_mouse(mouse, task_list_area)
-                    }
-                } else {
-                    Action::None
-                }
-            }
-            EventType::Key(key) => {
-                // Route keyboard events to components or handle globally
-                if self.dialog.is_visible() {
-                    // Dialog has priority when visible
-                    self.dialog.handle_key_events(key)
-                } else {
-                    // Try sidebar first (for J/K navigation)
-                    let sidebar_action = self.sidebar.handle_key_events(key);
-
-                    if !matches!(sidebar_action, Action::None) {
-                        sidebar_action
-                    } else {
-                        // Then try task list (for j/k and other task operations)
-                        let task_list_action = self.task_list.handle_key_events(key);
-
-                        if !matches!(task_list_action, Action::None) {
-                            task_list_action
-                        } else {
-                            // Finally try global keys
-                            self.handle_global_key(key)
-                        }
-                    }
-                }
-            }
-            EventType::Resize(width, height) => {
-                // Handle terminal resize - update cached dimensions
-                self.sidebar_width = self.calculate_sidebar_width(width);
-                self.screen_width = width;
-                self.screen_height = height;
-                Action::None
-            }
+            EventType::Mouse(mouse) => self.mouse(mouse),
+            EventType::Key(key) => self.key(key),
+            EventType::Resize(_, _) => Action::None,
             EventType::Tick => {
                 // Periodic updates
                 Action::None
@@ -360,6 +317,7 @@ impl AppComponent {
         };
 
         // Process action through component hierarchy
+        self.dialog.context = self.state.sidebar_selection;
         let action = self.dialog.update(action);
         let action = self.sidebar.update(action);
         let action = self.task_list.update(action);
@@ -386,11 +344,12 @@ impl AppComponent {
 impl Component for AppComponent {
     fn handle_key_events(&mut self, key: KeyEvent) -> Action {
         // This shouldn't be called directly - use handle_event instead
-        self.handle_global_key(key)
+        self.key(key)
     }
 
     fn update(&mut self, action: Action) -> Action {
         // Process through component hierarchy
+        self.dialog.context = self.state.sidebar_selection;
         let action = self.dialog.update(action);
         let action = self.sidebar.update(action);
 
@@ -405,34 +364,7 @@ impl Component for AppComponent {
             rect,
         );
 
-        // Create layout: sidebar (configurable width) | task list (remainder)
-        let sidebar_width = if self.sidebar_visible {
-            self.calculate_sidebar_width(rect.width)
-        } else {
-            0
-        };
-
-        // Update cached dimensions for mouse event handling
-        self.sidebar_width = sidebar_width;
-        self.screen_width = rect.width;
-        self.screen_height = rect.height;
-
-        let main_chunks = Layout::horizontal([Constraint::Length(sidebar_width), Constraint::Min(0)]).split(rect);
-
-        // Render components
-        if sidebar_width > 0 {
-            self.sidebar.render(f, main_chunks[0]);
-        }
-        self.task_list.render(f, main_chunks[1]);
-
-        if self.is_syncing() {
-            Toast::spinner("Syncing Todoist", &self.config.theme).render(f, main_chunks[1]);
-        } else if self.state.loading {
-            Toast::spinner(UI_LOADING_DATA, &self.config.theme).render(f, main_chunks[1]);
-        } else if let Some(toast) = &self.toast {
-            toast.render(f, main_chunks[1]);
-        }
-
+        self.draw_panels(f, rect);
         // Render dialog on top if visible (includes help dialog)
         if self.dialog.is_visible() {
             self.dialog.render(f, rect);

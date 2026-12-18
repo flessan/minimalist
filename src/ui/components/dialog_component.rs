@@ -9,6 +9,7 @@ use crate::entities::{label, project, task};
 use crate::sync::SyncService;
 use crate::theme::Theme;
 use crate::ui::components::task_list_item_component::{ListItem as TaskListItem, TaskItem};
+use crate::ui::core::SidebarSelection;
 use crate::ui::core::{
     actions::{Action, DialogType},
     Component,
@@ -17,7 +18,7 @@ use crossterm::event::{KeyCode, KeyEvent};
 use ratatui::{layout::Rect, widgets::ScrollbarState, Frame};
 use uuid::Uuid;
 
-use crate::ui::components::dialogs::{label_dialogs, project_dialogs, scroll_behavior, system_dialogs, task_dialogs};
+use crate::ui::components::dialogs::{scroll_behavior, system_dialogs, task_dialogs};
 
 /// Modal dialog component that handles various user interactions.
 ///
@@ -41,6 +42,11 @@ use crate::ui::components::dialogs::{label_dialogs, project_dialogs, scroll_beha
 /// dialog modules while providing common infrastructure like input handling
 /// and state management.
 pub struct DialogComponent {
+    pub(crate) hits: task_dialogs::Hits,
+    pub context: SidebarSelection,
+    pub origin: SidebarSelection,
+    pub date_offset: Option<i64>,
+    pub selector_active: bool,
     pub dialog_type: Option<DialogType>,
     pub input_buffer: String,
     pub cursor_position: usize,
@@ -60,6 +66,7 @@ pub struct DialogComponent {
     pub sync_service: Option<SyncService>,
     pub display_config: DisplayConfig,
     pub theme: Theme,
+    pub keys: crate::config::Keybindings,
 }
 
 impl Default for DialogComponent {
@@ -71,6 +78,11 @@ impl Default for DialogComponent {
 impl DialogComponent {
     pub fn new() -> Self {
         Self {
+            hits: Default::default(),
+            context: SidebarSelection::Today,
+            origin: SidebarSelection::Today,
+            date_offset: None,
+            selector_active: false,
             dialog_type: None,
             input_buffer: String::new(),
             cursor_position: 0,
@@ -88,6 +100,7 @@ impl DialogComponent {
             sync_service: None,
             display_config: DisplayConfig::default(),
             theme: Theme::default(),
+            keys: Default::default(),
         }
     }
 
@@ -137,6 +150,7 @@ impl DialogComponent {
     pub fn update_search_results(&mut self, query: &str, results: Vec<task::Model>) {
         // Only update if this is for the current query (avoid race conditions)
         if query == self.input_buffer {
+            self.scroll_offset = 0;
             self.search_results = results;
         }
     }
@@ -148,7 +162,7 @@ impl DialogComponent {
     fn handle_submit(&mut self) -> Action {
         match &self.dialog_type {
             Some(DialogType::TaskCreation { default_project_uuid }) => {
-                if !self.input_buffer.is_empty() {
+                if !self.input_buffer.trim().is_empty() {
                     // Determine the project UUID based on whether user explicitly selected via Tab
                     let project_uuid = if self.task_project_explicitly_selected {
                         // User pressed Tab - use their selection (could be None for Inbox or Some(uuid) for a project)
@@ -172,6 +186,8 @@ impl DialogComponent {
                     }
 
                     let action = Action::CreateTask {
+                        origin: self.origin,
+                        due: self.date_offset.map(crate::utils::datetime::format_date_with_offset),
                         content: self.input_buffer.clone(),
                         project_uuid,
                     };
@@ -186,7 +202,7 @@ impl DialogComponent {
                 project_uuid,
                 ..
             }) => {
-                if !self.input_buffer.is_empty() {
+                if !self.input_buffer.trim().is_empty() {
                     // Only move when Tab landed on a project other than the task's own
                     let move_to_project = self.selected_task_project_uuid.filter(|uuid| uuid != project_uuid);
                     let action = Action::EditTask {
@@ -201,7 +217,7 @@ impl DialogComponent {
                 }
             }
             Some(DialogType::ProjectCreation) => {
-                if !self.input_buffer.is_empty() {
+                if !self.input_buffer.trim().is_empty() {
                     let parent_uuid = if let Some(parent_index) = self.selected_parent_project_index {
                         let root_projects = self.get_root_projects();
                         if parent_index < root_projects.len() {
@@ -224,7 +240,7 @@ impl DialogComponent {
                 }
             }
             Some(DialogType::ProjectEdit { project_uuid, .. }) => {
-                if !self.input_buffer.is_empty() {
+                if !self.input_buffer.trim().is_empty() {
                     let action = Action::EditProject {
                         project_uuid: *project_uuid,
                         name: self.input_buffer.clone(),
@@ -236,7 +252,7 @@ impl DialogComponent {
                 }
             }
             Some(DialogType::LabelCreation) => {
-                if !self.input_buffer.is_empty() {
+                if !self.input_buffer.trim().is_empty() {
                     let action = Action::CreateLabel {
                         name: self.input_buffer.clone(),
                     };
@@ -247,7 +263,7 @@ impl DialogComponent {
                 }
             }
             Some(DialogType::LabelEdit { label_uuid, .. }) => {
-                if !self.input_buffer.is_empty() {
+                if !self.input_buffer.trim().is_empty() {
                     let action = Action::EditLabel {
                         label_uuid: *label_uuid,
                         name: self.input_buffer.clone(),
@@ -317,88 +333,6 @@ impl DialogComponent {
         scroll_behavior::scroll_to_bottom(&mut self.scroll_offset, &mut self.scrollbar_state);
     }
 
-    fn render_task_creation_dialog(&self, f: &mut Frame, area: Rect) {
-        let task_projects = self.get_task_projects();
-        task_dialogs::render_task_dialog(
-            f,
-            area,
-            &self.input_buffer,
-            self.cursor_position,
-            &task_projects,
-            self.selected_task_project_index(),
-            false, // is_editing
-            &self.theme,
-        );
-    }
-
-    /// Index of the selected task project within `get_task_projects()` (None = Inbox).
-    fn selected_task_project_index(&self) -> Option<usize> {
-        self.selected_task_project_uuid
-            .and_then(|uuid| self.get_task_projects().iter().position(|p| p.uuid == uuid))
-    }
-
-    fn render_project_creation_dialog(&self, f: &mut Frame, area: Rect) {
-        let root_projects = self.get_root_projects();
-        project_dialogs::render_project_creation_dialog(
-            f,
-            area,
-            &self.input_buffer,
-            self.cursor_position,
-            &root_projects,
-            self.selected_parent_project_index,
-            &self.theme,
-        );
-    }
-
-    fn render_project_edit_dialog(&self, f: &mut Frame, area: Rect) {
-        project_dialogs::render_project_edit_dialog(f, area, &self.input_buffer, self.cursor_position, &self.theme);
-    }
-
-    fn render_label_creation_dialog(&self, f: &mut Frame, area: Rect) {
-        label_dialogs::render_label_dialog(
-            f,
-            area,
-            &self.input_buffer,
-            self.cursor_position,
-            false, // is_editing
-            &self.theme,
-        );
-    }
-
-    fn render_label_edit_dialog(&self, f: &mut Frame, area: Rect) {
-        label_dialogs::render_label_dialog(
-            f,
-            area,
-            &self.input_buffer,
-            self.cursor_position,
-            true, // is_editing
-            &self.theme,
-        );
-    }
-
-    fn render_task_edit_dialog(&self, f: &mut Frame, area: Rect) {
-        // Editing cycles through every project, inbox included
-        let projects: Vec<&project::Model> = self.projects.iter().collect();
-        let selected = self
-            .selected_task_project_uuid
-            .and_then(|uuid| projects.iter().position(|p| p.uuid == uuid));
-
-        task_dialogs::render_task_dialog(
-            f,
-            area,
-            &self.input_buffer,
-            self.cursor_position,
-            &projects,
-            selected,
-            true, // is_editing
-            &self.theme,
-        );
-    }
-
-    fn render_delete_confirmation_dialog(&self, f: &mut Frame, area: Rect, item_type: &str) {
-        system_dialogs::render_delete_confirmation_dialog(f, area, item_type, &self.theme);
-    }
-
     fn render_info_dialog(&mut self, f: &mut Frame, area: Rect, message: &str) {
         system_dialogs::render_info_dialog(
             f,
@@ -422,10 +356,17 @@ impl DialogComponent {
     }
 
     fn render_help_dialog(&mut self, f: &mut Frame, area: Rect) {
-        system_dialogs::render_help_dialog(f, area, self.scroll_offset, &mut self.scrollbar_state, &self.theme);
+        system_dialogs::render_help_dialog(
+            f,
+            area,
+            self.scroll_offset,
+            &mut self.scrollbar_state,
+            &self.theme,
+            &self.keys,
+        );
     }
 
-    fn render_task_search_dialog(&self, f: &mut Frame, area: Rect) {
+    fn render_task_search_dialog(&mut self, f: &mut Frame, area: Rect) {
         use ratatui::{
             layout::{Constraint, Layout, Margin},
             style::Style,
@@ -457,12 +398,19 @@ impl DialogComponent {
         ])
         .split(content_area);
 
+        self.hits.input = layout[0];
+        self.hits.results = layout[1].inner(Margin {
+            horizontal: 1,
+            vertical: 1,
+        });
+        self.hits.cancel = Rect::new(popup_area.right().saturating_sub(5), popup_area.y, 4, 1);
         // Render the main block
         let main_block = Block::default()
             .title(" Search Tasks ")
             .borders(Borders::ALL)
             .style(Style::default().fg(self.theme.border_dim));
         f.render_widget(main_block, popup_area);
+        f.render_widget(Paragraph::new("[x]"), self.hits.cancel);
 
         // Render input field
         let input_paragraph = Paragraph::new(self.input_buffer.as_str()).block(
@@ -492,6 +440,8 @@ impl DialogComponent {
         let results_list: Vec<ListItem> = self
             .search_results
             .iter()
+            .skip(self.scroll_offset)
+            .take(self.hits.results.height as usize)
             .map(|task| {
                 // Resolve the task's project name once, at build time
                 let project_name = self
@@ -636,13 +586,36 @@ impl Component for DialogComponent {
         if key.kind == KeyEventKind::Release {
             return Action::None;
         }
-        if matches!(key.code, KeyCode::Tab | KeyCode::BackTab | KeyCode::Char('\t'))
-            || (key.code == KeyCode::Char('i') && key.modifiers == KeyModifiers::CONTROL)
-        {
+        if crate::ui::core::event_handler::selector_key(key) {
+            self.selector_active = self.has_selector();
             self.cycle_project_selection(key.code == KeyCode::BackTab || key.modifiers.contains(KeyModifiers::SHIFT));
             return Action::None;
         }
 
+        if self.has_selector() {
+            match key.code {
+                KeyCode::Down => {
+                    self.selector_active = true;
+                    return Action::None;
+                }
+                KeyCode::Up => {
+                    self.selector_active = false;
+                    return Action::None;
+                }
+                KeyCode::Left | KeyCode::Right if self.selector_active => {
+                    self.cycle_project_selection(key.code == KeyCode::Left);
+                    return Action::None;
+                }
+                KeyCode::PageUp | KeyCode::PageDown
+                    if matches!(self.dialog_type, Some(DialogType::TaskCreation { .. })) =>
+                {
+                    self.shift_date(key.code == KeyCode::PageUp);
+                    return Action::None;
+                }
+                KeyCode::Char(_) | KeyCode::Backspace | KeyCode::Delete => self.selector_active = false,
+                _ => {}
+            }
+        }
         match &self.dialog_type {
             None => Action::None,
             // Scrollable dialogs. Any key that does not scroll dismisses the info and error
@@ -696,6 +669,13 @@ impl Component for DialogComponent {
         match action {
             Action::ShowDialog(dialog_type) => {
                 self.clear_dialog();
+                self.selector_active = false;
+                self.origin = self.context;
+                self.date_offset = match self.origin {
+                    SidebarSelection::Today => Some(0),
+                    SidebarSelection::Tomorrow | SidebarSelection::Upcoming => Some(1),
+                    _ => None,
+                };
                 // Check if this is a task creation dialog before moving the value
                 let is_task_creation = matches!(dialog_type, DialogType::TaskCreation { .. });
 
@@ -768,24 +748,18 @@ impl Component for DialogComponent {
     }
 
     fn render(&mut self, f: &mut Frame, rect: Rect) {
+        self.hits = Default::default();
         if let Some(dialog_type) = self.dialog_type.clone() {
             match dialog_type {
-                DialogType::TaskCreation { .. } => self.render_task_creation_dialog(f, rect),
-                DialogType::TaskEdit { .. } => self.render_task_edit_dialog(f, rect),
-                DialogType::ProjectCreation => {
-                    self.render_project_creation_dialog(f, rect);
-                }
-                DialogType::ProjectEdit { .. } => {
-                    self.render_project_edit_dialog(f, rect);
-                }
-                DialogType::LabelCreation => {
-                    self.render_label_creation_dialog(f, rect);
-                }
-                DialogType::LabelEdit { .. } => {
-                    self.render_label_edit_dialog(f, rect);
-                }
+                DialogType::TaskCreation { .. }
+                | DialogType::TaskEdit { .. }
+                | DialogType::ProjectCreation
+                | DialogType::ProjectEdit { .. }
+                | DialogType::LabelCreation
+                | DialogType::LabelEdit { .. } => task_dialogs::render_form(self, f, rect),
                 DialogType::DeleteConfirmation { item_type, .. } => {
-                    self.render_delete_confirmation_dialog(f, rect, &item_type);
+                    (self.hits.save, self.hits.cancel) =
+                        system_dialogs::render_delete_confirmation_dialog(f, rect, &item_type, &self.theme);
                 }
                 DialogType::Info(message) => {
                     self.render_info_dialog(f, rect, &message);
@@ -804,5 +778,75 @@ impl Component for DialogComponent {
                 }
             }
         }
+    }
+}
+
+impl DialogComponent {
+    fn has_selector(&self) -> bool {
+        matches!(
+            self.dialog_type,
+            Some(DialogType::ProjectCreation | DialogType::TaskCreation { .. } | DialogType::TaskEdit { .. })
+        )
+    }
+    fn shift_date(&mut self, earlier: bool) {
+        let min = if matches!(self.origin, SidebarSelection::Project(_) | SidebarSelection::Label(_)) {
+            -1
+        } else {
+            0
+        };
+        let next = (self.date_offset.unwrap_or(-1) + if earlier { -1 } else { 1 }).clamp(min, 89);
+        self.date_offset = (next >= 0).then_some(next);
+    }
+    pub fn handle_mouse(&mut self, event: crossterm::event::MouseEvent) -> Action {
+        use crossterm::event::{MouseButton, MouseEventKind as Mouse};
+        let hit = |r: Rect| r.contains((event.column, event.row).into());
+        let up = event.kind == Mouse::ScrollUp;
+        let wheel = up || event.kind == Mouse::ScrollDown;
+        if !wheel && event.kind != Mouse::Down(MouseButton::Left) {
+            return Action::None;
+        }
+        if hit(self.hits.selector) {
+            self.selector_active = true;
+            self.cycle_project_selection(up);
+        } else if hit(self.hits.earlier) || hit(self.hits.later) {
+            self.shift_date(if wheel { up } else { hit(self.hits.earlier) });
+        } else if wheel {
+            if up {
+                self.scroll_up();
+            } else if matches!(self.dialog_type, Some(DialogType::TaskSearch)) {
+                self.scroll_offset = (self.scroll_offset + 1)
+                    .min(self.search_results.len().saturating_sub(self.hits.results.height as usize));
+            } else {
+                self.scroll_down();
+            }
+        } else if hit(self.hits.cancel) {
+            return Action::HideDialog;
+        } else if hit(self.hits.save) {
+            return self.handle_submit();
+        } else if hit(self.hits.input) {
+            self.selector_active = false;
+            let cells =
+                |n: usize| ratatui::text::Line::from(self.input_buffer.chars().take(n).collect::<String>()).width();
+            let offset = cells(self.cursor_position).saturating_sub(self.hits.input.width.saturating_sub(3) as usize);
+            let target = offset + event.column.saturating_sub(self.hits.input.x + 1) as usize;
+            self.cursor_position = (0..=self.input_buffer.chars().count())
+                .find(|&n| cells(n) >= target)
+                .unwrap_or_else(|| self.input_buffer.chars().count());
+        } else if hit(self.hits.results) {
+            if let Some(task) = self
+                .search_results
+                .get(self.scroll_offset + (event.row - self.hits.results.y) as usize)
+            {
+                let action = Action::Reveal(task.uuid, task.project_uuid);
+                self.clear_dialog();
+                return action;
+            }
+        } else if matches!(
+            self.dialog_type,
+            Some(DialogType::Help | DialogType::Logs | DialogType::Info(_) | DialogType::Error(_))
+        ) {
+            return Action::HideDialog;
+        }
+        Action::None
     }
 }

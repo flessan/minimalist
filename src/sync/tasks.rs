@@ -121,6 +121,15 @@ impl SyncService {
     /// # Errors
     /// Returns an error if the backend call fails or local storage update fails
     pub async fn create_task(&self, content: &str, project_uuid: Option<Uuid>) -> Result<()> {
+        self.create_scheduled(content, project_uuid, None, Vec::new()).await.map(|_| ())
+    }
+    pub async fn create_scheduled(
+        &self,
+        content: &str,
+        project_uuid: Option<Uuid>,
+        due_date: Option<String>,
+        labels: Vec<String>,
+    ) -> Result<task::Model> {
         // Look up remote_id for project if provided
         let remote_project_id = {
             let storage = self.storage.lock().await;
@@ -140,86 +149,25 @@ impl SyncService {
             section_remote_id: None,
             parent_remote_id: None,
             priority: None,
-            due_date: None,
+            due_date,
             due_datetime: None,
             duration: None,
-            labels: Vec::new(),
+            labels,
         };
-        let backend_task = self.get_backend().await?.create_task(task_args).await?;
-
-        // Store the created task in local database immediately for UI refresh
-        let storage = self.storage.lock().await;
-        let txn = storage.conn.begin().await?;
-
-        // Look up local project UUID from remote project_id
-        let project_uuid = Self::lookup_project_uuid(
-            &txn,
-            &self.backend_uuid,
-            &backend_task.project_remote_id,
-            "task creation",
-        )
-        .await?;
-
-        // Look up local section UUID from remote section_id if present
-        let section_uuid =
-            Self::lookup_section_uuid(&txn, &self.backend_uuid, backend_task.section_remote_id.as_ref()).await?;
-
-        // Look up local parent UUID from remote parent_id if present
-        let parent_uuid = if let Some(remote_parent_id) = &backend_task.parent_remote_id {
-            TaskRepository::get_by_remote_id(&txn, &self.backend_uuid, remote_parent_id)
+        let created = self.get_backend().await?.create_task(task_args).await?;
+        // Use the same transactional upsert and junction-table logic as full sync.
+        let cached = async {
+            let storage = self.storage.lock().await;
+            let txn = storage.conn.begin().await?;
+            self.store_tasks_batch(&txn, std::slice::from_ref(&created)).await?;
+            let row = TaskRepository::get_by_remote_id(&txn, &self.backend_uuid, &created.remote_id)
                 .await?
-                .map(|t| t.uuid)
-        } else {
-            None
-        };
-
-        let local_task = task::ActiveModel {
-            uuid: ActiveValue::Set(Uuid::new_v4()),
-            backend_uuid: ActiveValue::Set(self.backend_uuid),
-            remote_id: ActiveValue::Set(backend_task.remote_id),
-            content: ActiveValue::Set(backend_task.content),
-            description: ActiveValue::Set(backend_task.description),
-            project_uuid: ActiveValue::Set(project_uuid),
-            section_uuid: ActiveValue::Set(section_uuid),
-            parent_uuid: ActiveValue::Set(parent_uuid),
-            priority: ActiveValue::Set(backend_task.priority),
-            order_index: ActiveValue::Set(backend_task.order_index),
-            due_date: ActiveValue::Set(backend_task.due_date),
-            due_datetime: ActiveValue::Set(backend_task.due_datetime),
-            is_recurring: ActiveValue::Set(backend_task.is_recurring),
-            deadline: ActiveValue::Set(backend_task.deadline),
-            duration: ActiveValue::Set(backend_task.duration),
-            is_completed: ActiveValue::Set(backend_task.is_completed),
-            is_deleted: ActiveValue::Set(false),
-        };
-
-        use sea_orm::sea_query::OnConflict;
-        let mut insert = task::Entity::insert(local_task);
-        insert = insert.on_conflict(
-            OnConflict::columns([task::Column::BackendUuid, task::Column::RemoteId])
-                .update_columns([
-                    task::Column::Content,
-                    task::Column::Description,
-                    task::Column::ProjectUuid,
-                    task::Column::SectionUuid,
-                    task::Column::ParentUuid,
-                    task::Column::Priority,
-                    task::Column::OrderIndex,
-                    task::Column::DueDate,
-                    task::Column::DueDatetime,
-                    task::Column::IsRecurring,
-                    task::Column::Deadline,
-                    task::Column::Duration,
-                    task::Column::IsCompleted,
-                    task::Column::IsDeleted,
-                ])
-                .to_owned(),
-        );
-        insert.exec(&txn).await?;
-
-        txn.commit().await?;
-
-        Ok(())
+                .ok_or_else(|| anyhow::anyhow!("Destination project missing from cache"))?;
+            txn.commit().await?;
+            Ok::<_, anyhow::Error>(row)
+        }
+        .await;
+        cached.map_err(|e| anyhow::anyhow!("Created on Todoist, but local save failed: {e:#}. Sync before retrying."))
     }
 
     /// Update task content

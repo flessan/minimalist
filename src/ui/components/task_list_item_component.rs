@@ -79,7 +79,15 @@ impl TaskItem {
 impl ListItem for TaskItem {
     fn render(&self, selected: bool, display_config: &DisplayConfig, theme: &Theme) -> RatatuiListItem<'static> {
         // Choose the appropriate icon based on task state
-        let status_icon = if self.task.is_deleted {
+        let status_icon = if display_config.plain_icons {
+            if self.task.is_deleted {
+                "[-]"
+            } else if self.task.is_completed {
+                "[x]"
+            } else {
+                "[ ]"
+            }
+        } else if self.task.is_deleted {
             TASK_DELETED
         } else if self.task.is_completed {
             TASK_COMPLETED
@@ -97,7 +105,7 @@ impl ListItem for TaskItem {
             indent_str.push_str(&" ".repeat(total_indent));
 
             // Add tree connector for the current level
-            indent_str.push_str("└─");
+            indent_str.push_str(if display_config.plain_icons { "+-" } else { "└─" });
 
             line_spans.push(Span::styled(indent_str, Style::default().fg(theme.text_muted)));
         }
@@ -119,7 +127,9 @@ impl ListItem for TaskItem {
         line_spans.push(Span::styled(format!("{} ", status_icon), status_style));
 
         // Priority badge (if any)
-        if let Some(priority_badge) = create_priority_badge(self.task.priority) {
+        if display_config.plain_icons {
+            line_spans.push(Span::raw(format!("P{} ", 5 - self.task.priority)));
+        } else if let Some(priority_badge) = create_priority_badge(self.task.priority) {
             line_spans.push(priority_badge);
             line_spans.push(Span::raw(" "));
         }
