@@ -163,6 +163,7 @@ async fn test_upsert_updates_the_cached_row() {
         name: ActiveValue::Set("Project".into()),
         is_favorite: ActiveValue::Set(false),
         is_inbox_project: ActiveValue::Set(false),
+        color: ActiveValue::Set(None),
         order_index: ActiveValue::Set(0),
         parent_uuid: ActiveValue::Set(None),
     })

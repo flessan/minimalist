@@ -77,6 +77,7 @@ pub enum Action {
     SyncCompleted(SyncStatus),
     SyncFailed(String),
     DataLoaded {
+        selection: SidebarSelection,
         links: Vec<crate::entities::task_label::Model>,
         kind: LoadKind,
         projects: Vec<crate::entities::project::Model>,

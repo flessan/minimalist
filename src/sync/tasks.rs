@@ -666,6 +666,7 @@ mod tests {
             name: ActiveValue::Set("Project".to_string()),
             is_favorite: ActiveValue::Set(false),
             is_inbox_project: ActiveValue::Set(false),
+            color: ActiveValue::Set(None),
             order_index: ActiveValue::Set(0),
             parent_uuid: ActiveValue::Set(None),
         })

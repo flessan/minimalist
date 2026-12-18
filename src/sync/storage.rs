@@ -184,6 +184,7 @@ impl SyncService {
                 name: ActiveValue::Set(backend_project.name.clone()),
                 is_favorite: ActiveValue::Set(backend_project.is_favorite),
                 is_inbox_project: ActiveValue::Set(backend_project.is_inbox),
+                color: ActiveValue::Set(backend_project.color.clone()),
                 order_index: ActiveValue::Set(backend_project.order_index),
                 parent_uuid: ActiveValue::Set(None),
             };
@@ -195,6 +196,7 @@ impl SyncService {
                         project::Column::Name,
                         project::Column::IsFavorite,
                         project::Column::IsInboxProject,
+                        project::Column::Color,
                         project::Column::OrderIndex,
                         project::Column::ParentUuid,
                     ])
@@ -527,6 +529,7 @@ mod tests {
             name: format!("Project {remote_id}"),
             is_favorite: false,
             is_inbox: false,
+            color: Some("berry_red".into()),
             order_index,
             parent_remote_id: None,
         }
@@ -712,5 +715,43 @@ mod tests {
         }
 
         teardown(db_path, storage).await;
+    }
+
+    #[tokio::test]
+    async fn labeled_child_loads_without_unlabeled_parent() {
+        let (path, storage, service) = test_service("badge").await;
+        let mut child = task("child", "p", Some("parent"));
+        child.labels = vec!["urgent".into()];
+        let label = crate::backend::BackendLabel {
+            remote_id: "label".into(),
+            name: "urgent".into(),
+            is_favorite: false,
+            order_index: 1,
+        };
+        {
+            let db = storage.lock().await;
+            service
+                .store_snapshot(
+                    &db,
+                    &[project("p", 1)],
+                    &[label],
+                    &[],
+                    &[task("parent", "p", None), child],
+                )
+                .await
+                .unwrap();
+        }
+        let labels = service.get_labels().await.unwrap();
+        let tasks = service.get_tasks_with_label(labels[0].uuid).await.unwrap();
+        assert_eq!(tasks.len(), 1);
+        assert_eq!(tasks[0].remote_id, "child");
+        let links = service.task_links().await.unwrap();
+        assert_eq!(links[0].task_uuid, tasks[0].uuid);
+        assert_eq!(links[0].label_uuid, labels[0].uuid);
+        assert_eq!(
+            service.get_projects().await.unwrap()[0].color.as_deref(),
+            Some("berry_red")
+        );
+        teardown(path, storage).await;
     }
 }

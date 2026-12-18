@@ -7,6 +7,7 @@ fn test_default_config() {
     assert_eq!(config.ui.default_project, "today");
     assert_eq!(config.sync.auto_sync_interval_minutes, 5);
     assert!(config.display.show_descriptions);
+    assert!(!config.display.show_project_colors);
     assert!(!config.logging.enabled);
 }
 
@@ -58,6 +59,7 @@ enabled = true
     assert_eq!(config.sync.auto_sync_interval_minutes, 5); // default value
     assert_eq!(config.display.date_format, datetime::TODOIST_DATE_FORMAT); // default value
     assert!(config.display.show_descriptions); // default value
+    assert!(!config.display.show_project_colors); // default value
 }
 
 #[test]
@@ -176,4 +178,18 @@ fn test_generate_default_config_includes_theme_section() {
     assert!(toml_str.contains("[theme]"));
     assert!(toml_str.contains("accent = \"Yellow\""));
     assert!(toml_str.contains("danger = \"Red\""));
+}
+
+#[test]
+fn custom_date_and_time_layouts_are_used() {
+    let mut config = Config::default();
+    config.display.date_format = "%d/%m/%Y".into();
+    config.display.time_format = "%I:%M %p".into();
+    config.validate().unwrap();
+    assert_eq!(
+        datetime::format_datetime("2026-10-23T14:05:00", Some(&config.display)),
+        "23/10/2026 at 02:05 PM"
+    );
+    config.display.time_format = "%Q".into();
+    assert!(config.validate().is_err());
 }

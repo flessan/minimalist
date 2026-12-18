@@ -69,6 +69,7 @@ impl SyncService {
             name: ActiveValue::Set(backend_project.name),
             is_favorite: ActiveValue::Set(backend_project.is_favorite),
             is_inbox_project: ActiveValue::Set(backend_project.is_inbox),
+            color: ActiveValue::Set(backend_project.color.clone()),
             order_index: ActiveValue::Set(backend_project.order_index),
             parent_uuid: ActiveValue::Set(parent_uuid),
         };
@@ -81,6 +82,7 @@ impl SyncService {
                     project::Column::Name,
                     project::Column::IsFavorite,
                     project::Column::IsInboxProject,
+                    project::Column::Color,
                     project::Column::OrderIndex,
                 ])
                 .to_owned(),

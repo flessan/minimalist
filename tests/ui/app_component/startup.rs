@@ -32,6 +32,7 @@ async fn startup_loads_cached_data_when_the_backend_is_unavailable() {
         name: Set("Cached project".to_string()),
         is_favorite: Set(false),
         is_inbox_project: Set(false),
+        color: Set(None),
         order_index: Set(1),
         parent_uuid: Set(None),
     })
@@ -72,4 +73,65 @@ async fn startup_loads_cached_data_when_the_backend_is_unavailable() {
     drop(app); // TaskManager cancels its tasks on drop
     storage.lock().await.conn.clone().close().await.unwrap();
     let _ = std::fs::remove_file(db_path);
+}
+
+#[tokio::test]
+async fn offline_app_routes_tab_to_the_visible_project_field() {
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+    use minimalist::{
+        backend_registry::BackendRegistry,
+        config::Config,
+        entities::project,
+        storage::LocalStorage,
+        sync::SyncService,
+        ui::{
+            app_component::AppComponent,
+            core::{actions::Action, Component, EventType, LoadKind},
+        },
+    };
+    use ratatui::{backend::TestBackend, Terminal};
+    use std::sync::Arc;
+    use uuid::Uuid;
+    let path = std::env::temp_dir().join(format!("{}.db", Uuid::new_v4()));
+    let db = Arc::new(tokio::sync::Mutex::new(
+        LocalStorage::new_at(path.clone()).await.unwrap(),
+    ));
+    let service = SyncService::new(Arc::new(BackendRegistry::new(db.clone())), Uuid::nil(), true)
+        .await
+        .unwrap();
+    assert!(service.force_sync().await.unwrap_err().to_string().contains("Offline"));
+    let mut app = AppComponent::new(service, Config::default(), vec![]);
+    let work = project::Model {
+        uuid: Uuid::new_v4(),
+        backend_uuid: Uuid::nil(),
+        remote_id: "1".into(),
+        name: "Design".into(),
+        is_favorite: false,
+        is_inbox_project: false,
+        order_index: 0,
+        parent_uuid: None,
+        color: None,
+    };
+    app.handle_app_action(Action::DataLoaded {
+        selection: minimalist::ui::core::SidebarSelection::Today,
+        kind: LoadKind::User,
+        projects: vec![work],
+        labels: vec![],
+        tasks: vec![],
+        links: vec![],
+        sections: vec![],
+    })
+    .await;
+    for key in [KeyCode::Char('a'), KeyCode::Char('x'), KeyCode::Tab] {
+        app.handle_event(EventType::Key(KeyEvent::new(key, KeyModifiers::NONE)))
+            .await
+            .unwrap();
+    }
+    let mut term = Terminal::new(TestBackend::new(80, 20)).unwrap();
+    term.draw(|frame| app.render(frame, frame.area())).unwrap();
+    let screen: String = term.backend().buffer().content().iter().map(|cell| cell.symbol()).collect();
+    assert!(screen.contains("› Design"));
+    drop(app);
+    db.lock().await.conn.clone().close().await.unwrap();
+    std::fs::remove_file(path).unwrap();
 }

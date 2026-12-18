@@ -158,6 +158,7 @@ impl TaskManager {
                         }
                     };
                     let _ = action_sender.send(Action::DataLoaded {
+                        selection: sidebar_selection,
                         links,
                         kind,
                         projects,

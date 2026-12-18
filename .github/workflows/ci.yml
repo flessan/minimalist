@@ -60,6 +60,12 @@ jobs:
     - name: Build release
       run: cargo build --release --locked --verbose
 
+    - name: Linux PTY and autostart regression tests
+      if: matrix.os == 'ubuntu-latest' && matrix.rust == 'stable'
+      run: |
+        python3 tests/linux_tui.py
+        bash tests/launcher.sh
+
     - name: Smoke test (no token) --help and --version
       run: |
         cargo run -- --help

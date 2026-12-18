@@ -176,6 +176,20 @@ impl LocalStorage {
             self.conn.execute(&statement).await?;
         }
 
+        // Revision 2 caches predate the optional project color. Preserve their rows.
+        if self
+            .conn
+            .query_one_raw(Statement::from_string(
+                DbBackend::Sqlite,
+                "SELECT 1 FROM pragma_table_info('projects') WHERE name='color'".to_owned(),
+            ))
+            .await?
+            .is_none()
+        {
+            self.conn
+                .execute_unprepared("ALTER TABLE projects ADD COLUMN color TEXT")
+                .await?;
+        }
         // Create composite unique indexes for (backend_uuid, remote_id)
         let indexes = vec![
             "CREATE UNIQUE INDEX IF NOT EXISTS idx_projects_backend_remote ON projects(backend_uuid, remote_id)",

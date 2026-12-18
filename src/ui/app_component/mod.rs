@@ -161,8 +161,9 @@ impl AppComponent {
     /// Update all components with current data
     fn sync_component_data(&mut self) {
         // Update sidebar
-        self.sidebar.update_data(self.state.projects.clone(), self.state.labels.clone());
         self.sidebar.selection = self.state.sidebar_selection;
+        self.sidebar.show_project_colors = self.config.display.show_project_colors;
+        self.sidebar.update_data(self.state.projects.clone(), self.state.labels.clone());
         self.sidebar.update_theme(self.config.theme.clone());
 
         // Update task list
@@ -364,8 +365,8 @@ impl AppComponent {
         // Handle app-level actions
         let _final_action = self.handle_app_action(action).await;
 
-        // Update component data after any changes
-        self.sync_component_data();
+        // DataLoaded owns rebuilding the lists. A keystroke must not reset scrolling
+        // or redraw tasks from the old query under the new selection.
 
         Ok(())
     }

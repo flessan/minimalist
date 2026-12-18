@@ -18,7 +18,6 @@ use ratatui::{
     Frame,
 };
 use std::collections::HashMap;
-use uuid::Uuid;
 
 /// Navigation sidebar component for switching between views, projects, and labels.
 ///
@@ -43,6 +42,7 @@ pub struct SidebarComponent {
     scroll_position: usize, // Virtual scroll position for view
     scrollbar_helper: ScrollbarHelper,
     theme: Theme,
+    pub show_project_colors: bool,
 }
 
 impl Default for SidebarComponent {
@@ -65,6 +65,7 @@ impl SidebarComponent {
             scroll_position: 0,
             scrollbar_helper: ScrollbarHelper::new(),
             theme: Theme::default(),
+            show_project_colors: false,
         }
     }
 
@@ -105,43 +106,37 @@ impl SidebarComponent {
             self.items.push(SidebarItemType::Label { label: label.clone() });
         }
 
-        // Add projects (sorted hierarchically), respecting fold states
-        // Clone the data we need before mutating self.items
-        let sorted_projects: Vec<project::Model> = self.get_sorted_projects().into_iter().cloned().collect();
-
-        // Build a map of which projects have children
-        let mut has_children_map: HashMap<Uuid, bool> = HashMap::new();
-        for project in sorted_projects.iter() {
-            if let Some(parent_uuid) = project.parent_uuid {
-                has_children_map.insert(parent_uuid, true);
+        // Walk the actual tree, not just one parent level. Orphans remain accessible.
+        let ids: std::collections::HashSet<_> = self.projects.iter().map(|p| p.uuid).collect();
+        let mut children = HashMap::<_, Vec<&project::Model>>::new();
+        for project in &self.projects {
+            let parent = project.parent_uuid.filter(|id| ids.contains(id));
+            children.entry(parent).or_default().push(project);
+        }
+        for siblings in children.values_mut() {
+            siblings.sort_by_key(|p| (!p.is_inbox_project, !p.is_favorite, &p.name));
+        }
+        let mut stack = Vec::new();
+        if let Some(roots) = children.get(&None) {
+            for (i, &root) in roots.iter().enumerate().rev() {
+                stack.push((root, 0usize, i + 1 == roots.len()));
             }
         }
-
-        for (i, project) in sorted_projects.iter().enumerate() {
-            // Check if this project is a child of a collapsed parent
-            if let Some(parent_uuid) = project.parent_uuid {
-                let parent_key = parent_uuid.to_string();
-                if let Some(&is_expanded) = self.folder_states.get(&parent_key) {
-                    if !is_expanded {
-                        // Skip this child project if parent is collapsed
-                        continue;
-                    }
-                }
-            }
-
-            let depth = if project.parent_uuid.is_some() { 1 } else { 0 };
-            let is_last_sibling =
-                i + 1 == sorted_projects.len() || sorted_projects[i + 1].parent_uuid != project.parent_uuid;
-            let has_children = has_children_map.get(&project.uuid).copied().unwrap_or(false);
-            let is_expanded = self.folder_states.get(&project.uuid.to_string()).copied().unwrap_or(true); // Default to expanded
-
+        while let Some((project, depth, is_last_sibling)) = stack.pop() {
+            let expanded = self.folder_states.get(&project.uuid.to_string()).copied().unwrap_or(true);
+            let descendants = children.get(&Some(project.uuid));
             self.items.push(SidebarItemType::Project {
                 project: project.clone(),
                 depth,
                 is_last_sibling,
-                has_children,
-                is_expanded,
+                has_children: descendants.is_some(),
+                is_expanded: expanded,
             });
+            if let Some(nodes) = descendants.filter(|_| expanded) {
+                for (i, &child) in nodes.iter().enumerate().rev() {
+                    stack.push((child, depth + 1, i + 1 == nodes.len()));
+                }
+            }
         }
     }
 
@@ -203,59 +198,6 @@ impl SidebarComponent {
         // Update scrollbar state for selection-based positioning
         let total_items = self.total_items();
         self.scrollbar_helper.update_state(total_items, selection_index, None);
-    }
-
-    fn get_sorted_projects(&self) -> Vec<&project::Model> {
-        let mut sorted: Vec<&project::Model> = self.projects.iter().collect();
-
-        // Sort projects hierarchically: root → parent → favorites → name
-        sorted.sort_by(|a_project, b_project| {
-            // First, sort by root project to keep tree structures together
-            let a_root_project = self.get_root_project(a_project);
-            let b_root_project = self.get_root_project(b_project);
-
-            // Sort root projects: Inbox first, then alphabetically by name
-            let root_cmp = match (a_root_project.is_inbox_project, b_root_project.is_inbox_project) {
-                (true, false) => std::cmp::Ordering::Less,          // Inbox first
-                (false, true) => std::cmp::Ordering::Greater,       // Inbox first
-                _ => a_root_project.name.cmp(&b_root_project.name), // Both inbox or both regular, sort by name
-            };
-
-            if root_cmp != std::cmp::Ordering::Equal {
-                return root_cmp;
-            }
-
-            // Same root, now sort by immediate parent to keep siblings together
-            let a_parent = &a_project.parent_uuid;
-            let b_parent = &b_project.parent_uuid;
-            let parent_cmp = a_parent.cmp(b_parent);
-            if parent_cmp != std::cmp::Ordering::Equal {
-                return parent_cmp;
-            }
-
-            // Same immediate parent (siblings), sort favorites first, then by name
-            match (a_project.is_favorite, b_project.is_favorite) {
-                (true, false) => std::cmp::Ordering::Less, // a (favorite) comes before b (non-favorite)
-                (false, true) => std::cmp::Ordering::Greater, // a (non-favorite) comes after b (favorite)
-                _ => a_project.name.cmp(&b_project.name),  // Same favorite status, sort by name
-            }
-        });
-        sorted
-    }
-
-    /// Get the root project ID (top-level parent)
-    /// Since Todoist only has parent/child, root is either the project itself or its parent
-    fn get_root_project_id(&self, project: &project::Model) -> Uuid {
-        project.parent_uuid.unwrap_or(project.uuid)
-    }
-
-    /// Get the root project (top-level parent) - always returns from self.projects
-    fn get_root_project(&self, project: &project::Model) -> &project::Model {
-        let root_id = self.get_root_project_id(project);
-        self.projects
-            .iter()
-            .find(|p| p.uuid == root_id)
-            .expect("Root project should exist in projects list")
     }
 
     /// Convert list index to SidebarSelection
@@ -462,7 +404,7 @@ impl Component for SidebarComponent {
         let all_items: Vec<ListItem> = self
             .items
             .iter()
-            .map(|item| item.render(&self.selection, false, &self.theme))
+            .map(|item| item.render(&self.selection, self.show_project_colors, &self.theme))
             .collect();
 
         // Calculate areas for list and scrollbar using helper

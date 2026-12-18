@@ -38,6 +38,7 @@ pub struct BackendProject {
     pub name: String,
     pub is_favorite: bool,
     pub is_inbox: bool,
+    pub color: Option<String>,
     pub order_index: i32,
     pub parent_remote_id: Option<String>,
 }

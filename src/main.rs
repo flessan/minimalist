@@ -196,3 +196,27 @@ fn read_private_token(path: &std::path::Path) -> Result<String> {
     anyhow::ensure!(token.split_whitespace().count() == 1, "Expected a single Todoist token");
     Ok(token.trim().into())
 }
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+    #[test]
+    fn private_token_and_non_destructive_config_migration() {
+        let dir = env::temp_dir().join(uuid::Uuid::new_v4().to_string());
+        std::fs::create_dir(&dir).unwrap();
+        let old = dir.join("old");
+        let new = dir.join("new");
+        std::fs::write(&old, "example\n").unwrap();
+        std::fs::set_permissions(&old, std::fs::Permissions::from_mode(0o644)).unwrap();
+        assert!(read_private_token(&old).is_err());
+        std::fs::set_permissions(&old, std::fs::Permissions::from_mode(0o600)).unwrap();
+        assert_eq!(read_private_token(&old).unwrap(), "example");
+        migrate_config(&old, &new).unwrap();
+        std::fs::write(&new, "updated").unwrap();
+        assert!(migrate_config(&old, &new).is_err());
+        assert_eq!(std::fs::read_to_string(&new).unwrap(), "updated");
+        assert_eq!(std::fs::read_to_string(old).unwrap(), "example\n");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+}

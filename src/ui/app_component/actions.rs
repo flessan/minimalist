@@ -23,6 +23,10 @@ impl AppComponent {
                 self.should_quit = true;
                 Action::None
             }
+            Action::StartSync if self.sync_service.is_debug_mode() => {
+                self.toast = Some(Toast::error("Offline: R reloads the cache", &self.config.theme));
+                Action::None
+            }
             Action::StartSync => {
                 if self.active_sync_task.is_none() {
                     info!("Starting background sync");
@@ -98,6 +102,7 @@ impl AppComponent {
                 // selection: completing it must not drag them back to `default_project`.
                 self.is_initial_sync = false;
                 self.state.sidebar_selection = selection;
+                self.sidebar.selection = selection;
                 // Reload data for the new selection
                 self.schedule_data_load(LoadKind::User);
                 info!("Navigation: Scheduled data fetch for new selection");
@@ -218,6 +223,7 @@ impl AppComponent {
                 Action::None
             }
             Action::DataLoaded {
+                selection,
                 links,
                 kind,
                 projects,
@@ -234,16 +240,19 @@ impl AppComponent {
                     kind
                 );
 
+                if selection != self.state.sidebar_selection {
+                    return Action::None;
+                }
                 // Read before the rebuild: the task list still holds the pre-reload items.
                 let anchor = match kind {
                     LoadKind::Background => self.task_list.get_selected_task().map(|task| task.uuid),
                     _ => None,
                 };
 
-                let mut badges = std::collections::HashMap::new();
+                let mut badges = std::collections::HashMap::<_, Vec<_>>::new();
                 for link in links {
                     if let Some(label) = labels.iter().find(|l| l.uuid == link.label_uuid) {
-                        badges.entry(link.task_uuid).or_insert_with(Vec::new).push(label.clone());
+                        badges.entry(link.task_uuid).or_default().push(label.clone());
                     }
                 }
                 self.task_list.badges = std::sync::Arc::new(badges);
@@ -281,6 +290,7 @@ impl AppComponent {
                 Action::None
             }
             Action::RefreshData => {
+                self.toast = Some(Toast::success("Changes saved", &self.config.theme));
                 info!("Data: Refreshing UI data after task operation");
                 // Schedule a data fetch to reload current view with updated data
                 self.schedule_data_load(LoadKind::User);

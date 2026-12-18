@@ -45,6 +45,7 @@ impl TodoistBackend {
             name: api_project.name.clone(),
             is_favorite: api_project.is_favorite,
             is_inbox: api_project.inbox_project,
+            color: Some(api_project.color.clone()),
             order_index: api_project.child_order,
             parent_remote_id: api_project.parent_id.clone(),
         }

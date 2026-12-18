@@ -12,6 +12,7 @@ fn project_model(name: &str) -> project::Model {
         name: name.to_string(),
         is_favorite: false,
         is_inbox_project: false,
+        color: None,
         order_index: 0,
         parent_uuid: None,
     }

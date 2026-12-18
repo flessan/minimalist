@@ -32,6 +32,7 @@ fn selection_is_live_only_while_its_project_exists() {
         name: "Project".to_string(),
         is_favorite: false,
         is_inbox_project: false,
+        color: None,
         order_index: 0,
         parent_uuid: None,
     }];

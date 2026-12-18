@@ -69,6 +69,7 @@ pub struct DisplayConfig {
     pub show_durations: bool,
     /// Show task labels
     pub show_labels: bool,
+    pub show_project_colors: bool,
 }
 
 /// Logging configuration
@@ -106,6 +107,7 @@ impl Default for DisplayConfig {
             show_descriptions: true,
             show_durations: true,
             show_labels: true,
+            show_project_colors: false,
         }
     }
 }
