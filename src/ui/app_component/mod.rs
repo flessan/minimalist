@@ -348,7 +348,7 @@ impl AppComponent {
 
 impl Component for AppComponent {
     fn handle_key_events(&mut self, key: KeyEvent) -> Action {
-        // This shouldn't be called directly - use handle_event instead
+        // Keep component-level and terminal event dispatch identical.
         self.key(key)
     }
 

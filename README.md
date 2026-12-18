@@ -4,11 +4,35 @@ Klien Todoist berbasis terminal untuk Linux. Minimalist memakai Rust, Ratatui, C
 
 ## Instalasi Arch Linux dan turunannya
 
+### Rekomendasi: unduh paket tanpa kompilasi
+
+1. Buka [CI Minimalist](https://github.com/flessan/minimalist/actions/workflows/ci.yml), pilih run **push** untuk commit yang kamu inginkan di branch pengembangan. Pastikan job **Arch Linux package** dan **Test (ubuntu-latest, stable)** lulus. Login GitHub untuk mengunduh artifact.
+2. Di **Artifacts**, unduh `minimalist-arch-x86_64-<commit>` untuk CachyOS/Arch x86-64. Ekstrak ZIP ke folder kosong dan buka terminal di sana.
+3. Periksa checksum dan instal. Jika sudah ada versi hasil `makepkg`, pacman akan mengganti paket dengan nama yang sama. Tutup aplikasi lama sebelum menjalankannya lagi.
+
+```sh
+sha256sum -c SHA256SUMS
+sudo pacman -U ./minimalist-*.pkg.tar.zst
+minimalist --version
+```
+
+Atau, dengan GitHub CLI yang sudah login, ganti `RUN_ID` dengan angka di URL run:
+
+```sh
+gh run download RUN_ID -R flessan/minimalist -p 'minimalist-arch-x86_64-*' -D minimalist-download
+cd minimalist-download
+sha256sum -c SHA256SUMS && sudo pacman -U ./minimalist-*.pkg.tar.zst
+```
+
+Checksum memeriksa kerusakan unduhan, bukan tanda tangan. Gunakan run dari fork dan commit yang dipercaya. Artifact disimpan 14 hari. Artifact `minimalist-linux-x86_64-<commit>` berisi binary saja, tanpa launcher; setelah ekstraksi gunakan `chmod +x minimalist`. Paket Arch tidak memerlukan Rust atau Cargo di laptop.
+
+### Alternatif: kompilasi lokal (beban CPU tinggi)
+
 Gunakan checkout fork ini, **bukan** paket AUR upstream. Jalankan `makepkg` sebagai pengguna biasa. Jangan gunakan `sudo makepkg`.
 
 ```sh
 sudo pacman -Syu --needed base-devel git rust
-git clone https://github.com/flessan/minimalist.git
+git clone -b arena/e188e2f6-minimalist https://github.com/flessan/minimalist.git
 cd minimalist
 (cd packaging/arch && makepkg -Csi)
 minimalist --version
@@ -61,6 +85,12 @@ File `token` harus berupa file biasa dengan mode `0600`, bukan symlink. Jangan m
 default_project = "today" # inbox, tomorrow, upcoming, atau nama project
 sidebar_width = 26
 mouse_enabled = true
+layout = "auto"
+show_preview = true
+preview_width = 36
+show_status_bar = true
+show_footer = true
+icon_mode = "unicode"
 
 [sync]
 auto_sync_interval_minutes = 5 # 0 mematikan timer, bukan sync awal
@@ -78,9 +108,16 @@ Cache ada di `${XDG_DATA_HOME:-~/.local/share}/minimalist/minimalist.db` (mode `
 
 ## Pemakaian
 
+**Membuat task** — `a` membuka formulir sesuai tampilan. Today mengisi tanggal hari ini, Tomorrow besok, keduanya ke Inbox. Upcoming menampilkan pilihan tanggal mulai besok. Project mengisi project aktif. Label otomatis menambahkan label yang sedang dibuka. Project dan Label awalnya tanpa tanggal. `PgUp` / `PgDn` atau klik baris tanggal untuk mengubah hari (hari ini sampai 89 hari ke depan). Tab mengganti project; `↓` mengaktifkan selector, `←/→` mengganti pilihan dan `↑` kembali ke teks. Klik selector untuk maju atau gunakan roda mouse. Enter atau klik Save menyimpan. Jika tidak ada project lain, selector menjelaskan bahwa hanya Inbox yang tersedia.
+
+Setelah tersimpan, konfirmasi menampilkan tujuan dan task baru dipilih. Jika kamu mengubah tanggal atau project sehingga keluar dari filter asal, tampilan mengikuti tujuan baru, kecuali jika kamu sudah pindah tampilan saat request berlangsung. Jangan mengulang submit jika muncul pesan bahwa task tersimpan di server tetapi cache gagal diperbarui; gunakan sync dahulu.
+
+**Panel** — pada terminal lebar, panel Details memperlihatkan isi dan metadata task, termasuk subtugas yang tidak masuk filter. Pada terminal sempit panel ini disembunyikan otomatis; gunakan `v` untuk membaca detail penuh. Tab / Shift+Tab atau ← / → berpindah panel. Klik untuk fokus, gunakan roda mouse di atas panel terkait. Klik kanan atau `m` membuka menu aksi. Klik hasil pencarian untuk menuju task di project-nya. Baris bawah berisi status dan shortcut kontekstual.
+
 | Tombol | Fungsi |
 |---|---|
-| `j/k`, ↓/↑ | Pilih task berikut/sebelumnya |
+| `j/k`, ↓/↑ | Navigasi panel aktif / scroll detail |
+| `m`, `v` | Menu aksi, buka/tutup detail penuh |
 | `J/K`, Shift+↓/↑ | Pilih tampilan, label, atau project |
 | `H/L`, `b` | Lipat/buka cabang project, sembunyikan/tampilkan sidebar |
 | `a`, `e`, `d` | Buat, edit, hapus task (dengan konfirmasi untuk penghapusan) |
@@ -123,7 +160,7 @@ Launcher memakai `flock` dan penanda di `$XDG_RUNTIME_DIR` per instance Hyprland
 - **Autostart tidak terlihat:** uji `minimalist` di terminal, lalu periksa `command -v minimalist minimalist-launch`, environment sesi dan workspace tujuan. Coba `MINIMALIST_TERMINAL=foot minimalist-launch` sekali di sesi Hyprland baru.
 - **Token ditolak:** periksa lokasi XDG dan `chmod 600 ~/.config/minimalist/token` untuk lokasi default. Environment yang sudah kedaluwarsa mengalahkan file.
 - **Sync gagal:** cache terakhir dipertahankan jika fetch gagal, termasuk fetch section. Periksa koneksi dan `G`, lalu `r`. Logging file opsional dapat memuat isi task; jangan unggah tanpa menyuntingnya.
-- **Tab tidak bergerak:** pastikan sudah ada project non-Inbox. Periksa binding terminal atau multiplexer; coba Ctrl+I. Gunakan `b` untuk memberi ruang task pada terminal sempit.
+- **Tab tidak bergerak:** pastikan sudah ada project non-Inbox. Jalankan `minimalist --debug`, buka `a`, tekan Tab, Shift+Tab, lalu Esc dan `G`. Cari `input` dan `selector:`. Jika tidak ada `input`, periksa binding compositor, terminal atau multiplexer. Ctrl+I umumnya mengirim byte yang sama dengan Tab; coba ↓ lalu → sebagai jalur independen. Gunakan `b` untuk memberi ruang task pada terminal sempit.
 - **Terminal tertinggal setelah penghentian paksa:** jalankan `reset`. Cleanup normal dan panic unwinding tidak dapat menangani SIGKILL.
 
 [Shortcut lengkap](docs/KEYBOARD_SHORTCUTS.md) · [Arsitektur](docs/ARCHITECTURE.md) · [Pengembangan](docs/DEVELOPMENT.md) · [Lisensi MIT](LICENSE)

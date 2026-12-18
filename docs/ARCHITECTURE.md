@@ -64,8 +64,6 @@ src/
         ├── dialog_component.rs        # Unified modal dialog system
         ├── dialogs/                   # Per-domain dialog rendering
         │   ├── common.rs
-        │   ├── label_dialogs.rs
-        │   ├── project_dialogs.rs
         │   ├── scroll_behavior.rs
         │   ├── system_dialogs.rs      # Help, logs, info, error
         │   ├── task_dialogs.rs
@@ -75,7 +73,7 @@ src/
         ├── sidebar_item_component.rs
         ├── task_list_component.rs     # Task management and display
         ├── task_list_item_component.rs
-        ├── toast.rs                   # Corner sync/status toast
+        ├── toast.rs                   # Transient sync/status notice
         └── mod.rs
 ```
 
@@ -96,7 +94,7 @@ src/
 - **Periodic Sync**: Re-syncs every `auto_sync_interval_minutes` (5 by default, `0` disables it)
 - **Manual Sync**: Press `r` to force refresh from Todoist API
 - **Concurrent Fetch**: Projects, tasks, labels and sections are fetched in parallel
-- **Sync Indicators**: Sync progress is shown in a corner toast that does not block the interface
+- **Sync Indicators**: Sync progress is shown in a status row that does not block the interface
 - **Debug Mode**: `--debug` needs no token. Remote writes and sync are blocked; `R` reloads the local cache.
 
 ### Data Types

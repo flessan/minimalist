@@ -91,6 +91,8 @@ cargo clippy --all-targets --all-features -- -D warnings
 cargo test
 cargo build --release --locked
 python3 tests/linux_tui.py
+python3 -m pip install pyte==0.8.2  # use an isolated Python environment
+python3 tests/interaction.py
 bash tests/launcher.sh
 ```
 

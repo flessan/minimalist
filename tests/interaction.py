@@ -50,6 +50,8 @@ def exercise(root):
                 if expected in region(screen.display):
                     return
         print(f"::error::Missing {expected} after {data!r}", flush=True)
+        for y, line in enumerate(screen.display):
+            print(f"::error::row {y} {line.rstrip()}", flush=True)
         raise AssertionError(f'After {data!r}, missing {expected!r}:\n' + '\n'.join(screen.display))
 
     def click(text, button=0, start=0):
@@ -63,7 +65,7 @@ def exercise(root):
         return '\n'.join(r[-35:] for r in rows)
 
     def form(rows):
-        return '\n'.join(r[28:96] for r in rows[7:21])
+        return '\n'.join(r[20:96] for r in rows[7:21])
 
     def status(rows):
         return rows[-2]

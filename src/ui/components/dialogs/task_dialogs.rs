@@ -90,6 +90,7 @@ pub fn render_form(d: &mut DialogComponent, f: &mut Frame, area: Rect) {
                 d.projects.iter().any(|p| !p.is_inbox_project),
             )
         };
+        log::debug!(target:"minimalist::selector","render selector: available={available} active={} width={} height={}", d.selector_active,project.width,project.height);
         let field = if parent { "Parent" } else { "Project" };
         let hint = if d.selector_active {
             "[active] ←/→ · ↑ text"

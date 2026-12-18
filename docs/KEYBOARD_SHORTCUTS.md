@@ -4,7 +4,12 @@ This document lists all available keyboard shortcuts and TUI controls.
 
 ## Navigation
 
-- **`j/k`** or **`↓/↑`** Navigate between tasks (down/up)
+- **Tab / Shift+Tab** or **Left / Right** Cycle visible panels outside dialogs
+- **v** Toggle full details; Esc returns to the list
+- **m** or **right click** Open the contextual action menu. Choose with arrows and Enter or click a row.
+- **Click** a footer action to invoke it; click a search result to reveal its project and task.
+
+- **`j/k`** or **`↓/↑`** Move in focused panel or scroll details
 - **`J/K`** Navigate between sidebar entries (down/up)
 - **`H`** Collapse the folder under the sidebar cursor
 - **`L`** Expand the folder under the sidebar cursor
@@ -42,11 +47,13 @@ This document lists all available keyboard shortcuts and TUI controls.
 
 ## Dialogs
 
-- **`Enter`** Confirm. In the search dialog, close it.
+- **`Enter`** Confirm. Search: choose a result with Up/Down, then Enter to reveal it. Enter without a selection closes the dialog.
 - **`Esc`** Cancel and close
 - **`Tab`** or **`Shift+Tab`** Cycle forward or backward through the project of a task in the task create and edit dialogs, or the parent project in the project creation dialog
 - **Type** In the search dialog, filter all tasks by content as you type
-- **`Left/Right`** Move the cursor in the input field
+- **`Left/Right`** Move the cursor in text, or cycle projects when the selector is active. Down focuses the selector, Up returns to text.
+- **PgUp/PgDn** Change the due date when creating a task.
+- **Ctrl+I** Alternative to Tab in the selector.
 - **`Backspace/Delete`** Edit the input field
 
 ## Help Panel Scrolling
@@ -57,7 +64,7 @@ This document lists all available keyboard shortcuts and TUI controls.
 ## Interface Layout
 
 ### Layout Structure
-- **Main Area**: Sidebar (views, projects, labels) | Tasks list (main area) - side by side
+- **Main Area**: Sidebar (views, projects, labels) | Tasks list | Details (when space permits)
 
 ### Components
 - **Sidebar (Left)**: Today, Tomorrow and Upcoming views, then a hierarchical display of all Todoist projects and labels
@@ -68,7 +75,7 @@ This document lists all available keyboard shortcuts and TUI controls.
   - Takes remaining width after the sidebar
   - Displays task content, priority, labels, and status
 - **Help Panel**: Modal overlay accessible with `?` or `h`
-- **Sync Toast**: Sync progress is shown in a corner toast, it does not block the interface
+- **Sync Toast**: Sync progress is shown in the status row, it does not block the interface
 
 ### Task Display Features
 Tasks are displayed with:

@@ -63,6 +63,7 @@ pub struct DialogComponent {
     pub scrollbar_state: ScrollbarState,
     // Task search state
     pub search_results: Vec<task::Model>,
+    search_index: Option<usize>,
     pub sync_service: Option<SyncService>,
     pub display_config: DisplayConfig,
     pub theme: Theme,
@@ -97,6 +98,7 @@ impl DialogComponent {
             scroll_offset: 0,
             scrollbar_state: ScrollbarState::new(0),
             search_results: Vec::new(),
+            search_index: None,
             sync_service: None,
             display_config: DisplayConfig::default(),
             theme: Theme::default(),
@@ -143,6 +145,9 @@ impl DialogComponent {
     /// Trigger a database search based on current input
     fn trigger_search(&mut self) -> Action {
         // Trigger background database search
+        self.search_index = None;
+        self.search_results.clear();
+        self.scroll_offset = 0;
         Action::SearchTasks(self.input_buffer.clone())
     }
 
@@ -151,6 +156,7 @@ impl DialogComponent {
         // Only update if this is for the current query (avoid race conditions)
         if query == self.input_buffer {
             self.scroll_offset = 0;
+            self.search_index = None;
             self.search_results = results;
         }
     }
@@ -307,6 +313,7 @@ impl DialogComponent {
         self.scroll_offset = 0;
         self.scrollbar_state = ScrollbarState::new(0);
         self.search_results.clear();
+        self.search_index = None;
     }
 
     fn scroll_up(&mut self) {
@@ -434,7 +441,11 @@ impl DialogComponent {
                 "No tasks found.".to_string()
             }
         } else {
-            format!("{} tasks found", self.search_results.len())
+            format!(
+                "{} task{} found",
+                self.search_results.len(),
+                if self.search_results.len() == 1 { "" } else { "s" }
+            )
         };
 
         let results_list: Vec<ListItem> = self
@@ -442,7 +453,8 @@ impl DialogComponent {
             .iter()
             .skip(self.scroll_offset)
             .take(self.hits.results.height as usize)
-            .map(|task| {
+            .enumerate()
+            .map(|(index, task)| {
                 // Resolve the task's project name once, at build time
                 let project_name = self
                     .projects
@@ -461,7 +473,13 @@ impl DialogComponent {
                 );
 
                 // Use the same render method as main task list
-                TaskListItem::render(&task_item, false, &self.display_config, &self.theme)
+                let selected = self.search_index == Some(index + self.scroll_offset);
+                let row = TaskListItem::render(&task_item, selected, &self.display_config, &self.theme);
+                if selected {
+                    row.style(Style::default().bg(self.theme.selection_bg))
+                } else {
+                    row
+                }
             })
             .collect();
 
@@ -535,6 +553,8 @@ impl DialogComponent {
                 self.input_buffer.remove(at);
                 return true;
             }
+            KeyCode::Home => self.cursor_position = 0,
+            KeyCode::End => self.cursor_position = self.input_buffer.chars().count(),
             KeyCode::Left if self.cursor_position > 0 => self.cursor_position -= 1,
             KeyCode::Right if self.cursor_position < self.input_buffer.chars().count() => self.cursor_position += 1,
             _ => {}
@@ -649,7 +669,30 @@ impl Component for DialogComponent {
             // The search dialog edits text like the input dialogs, but every change runs a
             // new query instead of waiting for Enter.
             Some(DialogType::TaskSearch) => match key.code {
-                KeyCode::Esc | KeyCode::Enter => Action::HideDialog,
+                KeyCode::Up | KeyCode::Down if !self.search_results.is_empty() => {
+                    let length = self.search_results.len();
+                    let index = if key.code == KeyCode::Down {
+                        self.search_index.map_or(0, |i| (i + 1) % length)
+                    } else {
+                        (self.search_index.unwrap_or(0) + length - 1) % length
+                    };
+                    self.search_index = Some(index);
+                    self.scroll_offset = self
+                        .scroll_offset
+                        .min(index)
+                        .max((index + 1).saturating_sub(self.hits.results.height.max(1) as usize));
+                    Action::None
+                }
+                KeyCode::Enter => {
+                    if let Some(row) = self.search_index.and_then(|i| self.search_results.get(i)) {
+                        let action = Action::Reveal(row.uuid, row.project_uuid);
+                        self.clear_dialog();
+                        action
+                    } else {
+                        Action::HideDialog
+                    }
+                }
+                KeyCode::Esc => Action::HideDialog,
                 code if self.handle_input_key(code) => self.trigger_search(),
                 _ => Action::None,
             },
@@ -720,6 +763,7 @@ impl Component for DialogComponent {
                         self.input_buffer.clear();
                         self.cursor_position = 0;
                         self.search_results.clear();
+                        self.search_index = None;
                     }
                     _ => {
                         self.input_buffer.clear();

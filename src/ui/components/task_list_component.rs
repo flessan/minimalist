@@ -41,6 +41,7 @@ pub struct TaskListComponent {
     pub offline: bool,
     pub keys: crate::config::Keybindings,
     children: std::collections::HashMap<Uuid, Vec<usize>>,
+    selectable: Vec<usize>,
     pub items: Vec<TaskListItemType>,
     pub selected_index: usize,
     pub list_state: ListState,
@@ -69,6 +70,7 @@ impl TaskListComponent {
             offline: false,
             keys: Default::default(),
             children: Default::default(),
+            selectable: Vec::new(),
             items: Vec::new(),
             tasks: Vec::new(),
             selected_index: 0,
@@ -130,6 +132,12 @@ impl TaskListComponent {
 
         // Build the flat list of items from the hierarchical task data
         self.build_item_list();
+        self.selectable = self
+            .items
+            .iter()
+            .enumerate()
+            .filter_map(|(i, row)| row.is_selectable().then_some(i))
+            .collect();
         self.update_list_state();
     }
 
@@ -388,7 +396,7 @@ impl TaskListComponent {
 
     fn update_list_state(&mut self) {
         // Count only selectable items
-        let selectable_count = self.items.iter().filter(|item| item.is_selectable()).count();
+        let selectable_count = self.selectable.len();
 
         if selectable_count == 0 {
             self.selected_index = 0;
@@ -406,42 +414,11 @@ impl TaskListComponent {
         // Scrollbar state will be refreshed during render when the viewport is known.
     }
 
-    /// Convert logical selection index (among selectable items) to physical list index
-    fn logical_to_physical_index(&self, logical_index: usize) -> Option<usize> {
-        let mut selectable_count = 0;
-        for (i, item) in self.items.iter().enumerate() {
-            if item.is_selectable() {
-                if selectable_count == logical_index {
-                    return Some(i);
-                }
-                selectable_count += 1;
-            }
-        }
-        None
+    fn logical_to_physical_index(&self, index: usize) -> Option<usize> {
+        self.selectable.get(index).copied()
     }
-
-    /// Convert physical list index to logical selection index (among selectable items)
-    fn physical_to_logical_index(&self, physical_index: usize) -> Option<usize> {
-        if physical_index >= self.items.len() {
-            return None;
-        }
-
-        // Check if the clicked item is selectable
-        if !self.items[physical_index].is_selectable() {
-            return None;
-        }
-
-        // Count selectable items up to the physical index
-        let mut logical_index = 0;
-        for (i, item) in self.items.iter().enumerate() {
-            if item.is_selectable() {
-                if i == physical_index {
-                    return Some(logical_index);
-                }
-                logical_index += 1;
-            }
-        }
-        None
+    fn physical_to_logical_index(&self, index: usize) -> Option<usize> {
+        self.selectable.binary_search(&index).ok()
     }
 
     /// Move the cursor onto `task_uuid` if the rebuilt list still holds it.
@@ -471,6 +448,16 @@ impl TaskListComponent {
         None
     }
 
+    pub(crate) fn task_at(&self, mouse: MouseEvent, area: Rect) -> Option<usize> {
+        if mouse.column <= area.x
+            || mouse.column >= area.right().saturating_sub(1)
+            || mouse.row <= area.y
+            || mouse.row >= area.bottom().saturating_sub(1)
+        {
+            return None;
+        }
+        self.physical_to_logical_index(self.list_state.offset() + (mouse.row - area.y - 1) as usize)
+    }
     /// Handle mouse events
     pub fn handle_mouse(&mut self, mouse: MouseEvent, area: Rect) -> Action {
         // Check if mouse is within the task list area
@@ -486,20 +473,9 @@ impl TaskListComponent {
         match mouse.kind {
             // Left click for task selection
             MouseEventKind::Down(MouseButton::Left) => {
-                if mouse.row > area.y && mouse.row < area.y + area.height - 1 {
-                    let local_index = (mouse.row - area.y - 1) as usize;
-                    let clicked_index = self.list_state.offset() + local_index;
-
-                    // Guard against clicks beyond the available data
-                    if clicked_index >= self.items.len() {
-                        return Action::None;
-                    }
-
-                    // Convert physical index to logical selection index
-                    if let Some(logical_index) = self.physical_to_logical_index(clicked_index) {
-                        self.selected_index = logical_index;
-                        self.update_list_state();
-                    }
+                if let Some(index) = self.task_at(mouse, area) {
+                    self.selected_index = index;
+                    self.update_list_state();
                 }
                 Action::None
             }
@@ -533,7 +509,7 @@ impl TaskListComponent {
 
     /// Navigate to the next selectable item
     fn next_task(&mut self) {
-        let selectable_count = self.items.iter().filter(|item| item.is_selectable()).count();
+        let selectable_count = self.selectable.len();
         if selectable_count > 0 {
             self.selected_index = (self.selected_index + 1) % selectable_count;
             self.update_list_state();
@@ -542,7 +518,7 @@ impl TaskListComponent {
 
     /// Navigate to the previous selectable item
     fn previous_task(&mut self) {
-        let selectable_count = self.items.iter().filter(|item| item.is_selectable()).count();
+        let selectable_count = self.selectable.len();
         if selectable_count > 0 {
             self.selected_index = if self.selected_index == 0 {
                 selectable_count - 1

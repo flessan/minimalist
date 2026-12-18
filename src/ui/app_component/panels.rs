@@ -71,6 +71,10 @@ impl AppComponent {
     }
     fn command(&mut self, code: Key) -> Action {
         match code {
+            Key::Char('\t') => {
+                self.workspace.cycle(false);
+                Action::None
+            }
             Key::Char('m') => {
                 self.workspace.menu = Some(0);
                 Action::None
@@ -233,10 +237,17 @@ impl AppComponent {
             if click {
                 ws.focus = Pane::Sidebar;
             }
-            self.sidebar.handle_mouse(mouse, ws.sidebar)
+            let action = self.sidebar.handle_mouse(mouse, ws.sidebar);
+            if right && matches!(action, Action::None) {
+                return Action::None;
+            }
+            action
         } else if ws.tasks.contains(point) {
             if click {
                 ws.focus = Pane::Tasks;
+            }
+            if right && self.task_list.task_at(mouse, ws.tasks).is_none() {
+                return Action::None;
             }
             self.task_list.handle_mouse(mouse, ws.tasks)
         } else if ws.preview.contains(point) {
@@ -454,7 +465,7 @@ impl AppComponent {
         let hint = match &self.dialog.dialog_type {
             Some(DialogType::TaskCreation { .. }) => "Tab project   PgUp/PgDn date   Enter save   Esc cancel",
             Some(DialogType::TaskEdit { .. } | DialogType::ProjectCreation) => "Tab selector   Enter save   Esc cancel",
-            Some(DialogType::TaskSearch) => "Type to search   Click result to open   Esc close",
+            Some(DialogType::TaskSearch) => "Type to search   ↑↓ Enter or click result   Esc close",
             Some(DialogType::Help | DialogType::Info(_) | DialogType::Logs | DialogType::Error(_)) => {
                 "j/k scroll   Esc close"
             }
@@ -502,7 +513,9 @@ impl AppComponent {
             x += width;
         }
         if x + 10 <= row.right() {
-            f.render_widget(Paragraph::new("Tab panels"), Rect::new(x, row.y, 10, 1));
+            let target = Rect::new(x, row.y, 10, 1);
+            self.workspace.footer.push((target, '\t'));
+            f.render_widget(Paragraph::new("Tab panels"), target);
         }
     }
 }

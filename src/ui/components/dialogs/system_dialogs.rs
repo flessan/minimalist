@@ -186,11 +186,11 @@ Tab / ⇧Tab  Cycle visible panels
 v           Toggle detail view
 m           Context menu for focused panel
 PgUp/PgDn   Earlier/later date in new task form
-j/k, ↓/↑    Navigate tasks (down/up)
+j/k, ↓/↑    Move within focused panel
 J/K, ⇧↓/⇧↑  Navigate sidebar entries (down/up)
 H/L         Collapse/expand the folder under the sidebar cursor
 Mouse       Click to select, wheel to move selection (if enabled)
-Enter       Toggle task or confirm dialog
+Enter       Focus tasks, toggle task, or confirm dialog
 Tab         Next project / parent in creation or task edit
 Shift+Tab   Previous project / parent
 Esc         Close the dialog on screen, or quit if none is open
@@ -245,9 +245,9 @@ TASK STATUS INDICATORS
 LAYOUT DETAILS
 --------------
 Left pane:  Views, projects and labels, with selection
-Right pane: Tasks for the selected sidebar entry
+Tasks:      Current view, with optional Details on the right
 Help:       Modal overlay with scrollable content
-Sync:       Corner toast, it does not block the interface
+Sync:       Progress and notices on the status row
 
 NOTES
 -----

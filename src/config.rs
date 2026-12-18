@@ -335,7 +335,7 @@ impl Keybindings {
                 Some(c) if c == old => {}
                 Some(c)
                     if c.is_ascii_graphic()
-                        && !"jkjKJHL?hpGtTwWR".contains(c)
+                        && !"jkKJHL?hpGtTwWR".contains(c)
                         && !BINDINGS.iter().any(|&(_, k)| k == c)
                         && !result.0.values().any(|&k| k == c) =>
                 {

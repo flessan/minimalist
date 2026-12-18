@@ -90,7 +90,7 @@ where
             EventType::Tick | EventType::Other => {}
         }
         {
-            // Process background actions on tick (less frequent)
+            // Drain even during bursts of input; remote completion must not wait for idle.
             let background_actions = app.process_background_actions();
 
             for action in background_actions {
