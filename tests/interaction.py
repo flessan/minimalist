@@ -37,6 +37,13 @@ def exercise(root):
     stream = pyte.ByteStream(screen)
     env = dict(os.environ, XDG_CONFIG_HOME=str(root), XDG_DATA_HOME=str(root), TERM='xterm-256color')
     env.pop('TODOIST_API_TOKEN', None)
+    # No network, browser, real clipboard or printer even on a developer machine.
+    for name, script in [('xdg-open', 'printf "%s" "$1" > "$HOME/opened"'),
+                         ('wl-copy', 'cat > "$HOME/copied"')]:
+        program = root / name
+        program.write_text('#!/bin/sh\n' + script + '\n')
+        program.chmod(0o700)
+    env.update(HOME=str(root), PATH=str(root) + ':' + env['PATH'], WAYLAND_DISPLAY='test')
     proc = subprocess.Popen([fixture(), '--ignored', '--nocapture', '--exact',
                              'sync::tasks::tests::interactive_fixture'], env=env,
                             stdin=slave, stdout=slave, stderr=slave)
@@ -143,6 +150,84 @@ def exercise(root):
         send(None, 'urgent')
         send(None, 'Details', lambda rows: rows[14][31:45])
         send(None, 'Tasks', lambda rows: rows[0][31:45])
+        send(click('Account'), 'Application')
+        send(None, 'Ada Example')
+        send(click('Settings'), 'Settings / Appearance')
+        send(click('theme preset'), 'graphite')
+        prefs = config.parent / 'preferences.json'
+        assert json.loads(prefs.read_text())['ui']['theme_preset'] == 'graphite'
+        send(click('accent'), '/theme/accent')
+        send(b'\x15#ZZZZZZ\r', 'Expected #RRGGBB')
+        send(b'\x15#11BBDD\r', 'Saved · preferences.json')
+        assert json.loads(prefs.read_text())['theme']['accent'].lower() == '#11bbdd'
+        send(click('Workspace'), '31 columns')
+        send(click('sidebar width'), '32 columns')
+        send(b'\x1b', 'Tasks')
+        send(b',', 'Disconnect Todoist')
+        send(b'\x1b', 'Tasks')
+        send(b'O', 'S Settings')
+        send(b'\x1b', 'Tab panels')
+        send(b'OQ', 'Tab panels')
+        send(b'O', 'S Settings')
+        send(None, 'Tab panels')  # timeout without another input event
+        send(b'nOSGA', 'OSGA', form)
+        send(b'\x1b', 'Tasks')
+        send(b'OP', 'ada@example.org')
+        send(b'\x1b', 'Tasks')
+        send(b'GA', 'Statistics unavailable')
+        send(b'\x1b', 'Tasks')
+        send(b'OW', 'Invite by email')
+        send(click('Invite by email'), 'Invite 42')
+        send(b'invalid\r', 'Invalid email')
+        send(b'\x15person@example.org\r', 'Invite person@example.org to Demo team?')
+        assert '403' not in ''.join(rows_now())
+        send(click('Confirm'), '403 Forbidden')
+        send(click('Create team'), 'Team name')
+        send(b'Example\r', 'Create team Example on Todoist?')
+        send(b'\r', 'Team created')
+        send(b'\x1b', 'Tasks')
+        send(b'\x10', 'Plain text')
+        send(click('Markdown'), 'Saved ')
+        assert 'Task' in next(root.rglob('tasks-*.md')).read_text()
+        send(b'\x1b', 'Tasks')
+        send(b'OI', 'Ask ChatGPT')
+        send(click('Ask ChatGPT'), 'Help me plan')
+        assert not (root / 'opened').exists() and not (root / 'copied').exists()
+        send(click('Confirm'), 'Sent to default browser')
+        assert (root / 'opened').read_text() == 'https://chatgpt.com/'
+        assert 'Task' in (root / 'copied').read_text()
+        send(click('Todoist MCP'), 'https://ai.todoist.net/mcp')
+        send(b'\r', 'MCP endpoint copied')
+        assert (root / 'copied').read_text() == 'https://ai.todoist.net/mcp'
+        send(click('Add browser link'), 'Save link')
+        send(click('Name'), 'Ctrl+U')
+        send(b'Example\r', 'Name  Example')
+        send(click('URL'), 'Ctrl+U')
+        send(b'example.org/?a=1&b=2\r', 'example.org')
+        send(click('Save link'), 'Edit Example')
+        send(click('Example'), 'Sent to default browser')
+        assert (root / 'opened').read_text() == 'https://example.org/?a=1&b=2'
+        send(b'\x1b', 'Tasks')
+        send(b'OS', 'Settings / Appearance')
+        send(click('Keyboard & Mouse'), 'O S')
+        send(click('O S'), 'Ctrl+U')
+        send(b'\x15O P\r', 'Conflicting shortcut')
+        send(b'\x15O K\r', 'Saved · preferences.json')
+        assert original == config.read_bytes()
+        assert saved == (config.parent / 'workspace.toml').read_text()
+        send(b'\x1b', 'Tasks')
+        os.write(master, b'q')
+        assert proc.wait(timeout=6) == 0
+        screen = pyte.Screen(width, height)
+        stream = pyte.ByteStream(screen)
+        proc = subprocess.Popen(proc.args, env=env, stdin=slave, stdout=slave, stderr=slave)
+        send(None, 'urgent')
+        send(b'OK', 'Settings / Appearance')
+        assert '#11bbdd' in ''.join(rows_now()).lower()
+        send(click('Reset all'), 'Reset all local preferences')
+        send(b'\r', 'Saved · preferences.json')
+        assert json.loads(prefs.read_text())['preferences']['shortcuts']['Settings'] == 'O S'
+        send(b'\x1b', 'Tasks')
         os.write(master, b'q')
         assert proc.wait(timeout=6) == 0
     except Exception as error:

@@ -416,6 +416,28 @@ mod tests {
 
     #[async_trait::async_trait]
     impl Backend for FakeBackend {
+        async fn account(
+            &self,
+            request: crate::backend::account::Request,
+        ) -> Result<crate::backend::account::Response, String> {
+            use crate::backend::account::*;
+            Ok(match request {
+                Request::Profile => Response::Profile(Profile {
+                    full_name: "Ada Example".into(),
+                    email: Some("ada@example.org".into()),
+                    avatar_big: None,
+                }),
+                Request::Stats => return Err("Statistics unavailable".into()),
+                Request::Teams => Response::Teams(vec![Team {
+                    id: serde_json::json!("42"),
+                    name: "Demo team".into(),
+                    role: Some("MEMBER".into()),
+                }]),
+                Request::Invite(_, _) => return Err("403 Forbidden".into()),
+                Request::Create(_) => Response::Notice("Team created".into()),
+            })
+        }
+
         async fn update_task(&self, _remote_id: &str, _args: UpdateTaskArgs) -> Result<BackendTask, BackendError> {
             Ok(self.reported.clone())
         }
