@@ -20,7 +20,7 @@ pub fn render_task_dialog(
     theme: &Theme,
 ) {
     let title = if is_editing { "Edit Task" } else { "New Task" };
-    let dialog_area = LayoutManager::centered_rect_lines(65, 12, area);
+    let dialog_area = LayoutManager::centered_rect_lines(if area.width < 90 { 96 } else { 65 }, 12, area);
     f.render_widget(Clear, dialog_area);
 
     let main_block = common::create_dialog_block(title, theme.info);
@@ -31,8 +31,8 @@ pub fn render_task_dialog(
         .direction(Direction::Vertical)
         .margin(1)
         .constraints([
-            Constraint::Length(4), // Task content input field (borders + content)
-            Constraint::Length(4), // Project selection field (borders + content)
+            Constraint::Length(3), // Task content input field (borders + content)
+            Constraint::Length(3), // Project selection field (borders + content)
             Constraint::Length(1), // Spacer
             Constraint::Length(1), // Instructions
         ])

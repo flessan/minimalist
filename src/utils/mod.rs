@@ -1,4 +1,4 @@
-//! Utility modules for the Terminalist application.
+//! Utility modules for the Minimalist application.
 //!
 //! This module contains common utility functions and helpers that are used
 //! throughout the application. These utilities provide functionality for

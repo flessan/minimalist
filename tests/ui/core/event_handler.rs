@@ -1,4 +1,4 @@
-use terminalist::ui::core::event_handler::EventType;
+use minimalist::ui::core::event_handler::EventType;
 
 #[test]
 fn test_event_type_enum_exists() {

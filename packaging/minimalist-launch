@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+set -eu
+# One launch per compositor session, even for terminals that detach immediately.
+: "${XDG_RUNTIME_DIR:?No user runtime directory}"
+: "${HYPRLAND_INSTANCE_SIGNATURE:?Run this command inside Hyprland}"
+umask 077
+state="$XDG_RUNTIME_DIR/minimalist-${HYPRLAND_INSTANCE_SIGNATURE//[^[:alnum:]_-]/_}"
+exec 9>"$state.lock"
+flock -n 9 || exit 0
+[[ ! -e $state.started ]] || exit 0
+term=${MINIMALIST_TERMINAL:-${TERMINAL:-}}
+if [[ -z $term ]]; then
+    for candidate in foot alacritty wezterm kitty ghostty xterm; do
+        if command -v "$candidate" >/dev/null; then term=$candidate; break; fi
+    done
+fi
+command -v "$term" >/dev/null || { echo 'Set MINIMALIST_TERMINAL to a terminal executable' >&2; exit 1; }
+case ${term##*/} in
+    wezterm) args=(start -- minimalist) ;;
+    foot|footclient|kitty) args=(minimalist) ;;
+    gnome-terminal) args=(-- minimalist) ;;
+    *) args=(-e minimalist) ;;
+esac
+: >"$state.started"
+if ! "$term" "${args[@]}" 9>&-; then
+    rm -f "$state.started"
+    exit 1
+fi

@@ -1,5 +1,5 @@
--- Demo data for Terminalist screenshots
--- Run with: sqlite3 terminalist_debug.db < demo_data.sql
+-- Demo data for Minimalist screenshots
+-- Run with: sqlite3 minimalist_debug.db < demo_data.sql
 
 -- Clear existing data first
 DELETE FROM task_labels;

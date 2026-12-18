@@ -1,6 +1,6 @@
 # Architecture Overview
 
-This document describes the technical architecture of Terminalist.
+This document describes the technical architecture of Minimalist.
 
 ## Project Structure
 
@@ -88,7 +88,7 @@ src/
 - Uses Sea-ORM for type-safe database operations
 - Repository pattern provides clean data access layer
 - UUID-based primary keys for robust entity management
-- The file lives in the XDG data directory (`terminalist/terminalist.db`) and holds the API token, so it is created `0600` on Unix
+- The file lives in the XDG data directory (`minimalist/minimalist.db`) and holds the API token, so it is created `0600` on Unix
 
 ### Sync Behavior
 - **First Run**: Automatically syncs all data from Todoist

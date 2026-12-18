@@ -3,7 +3,7 @@ use crate::entities::task;
 use crate::icons::{TASK_COMPLETED, TASK_DELETED, TASK_PENDING};
 use crate::theme::Theme;
 use crate::ui::components::badge::{create_priority_badge, create_task_badges};
-use crate::utils::datetime::{format_human_date, format_human_datetime};
+use crate::utils::datetime;
 use ratatui::{
     style::{Modifier, Style},
     text::{Line, Span},
@@ -73,16 +73,6 @@ impl TaskItem {
             project_name,
             labels,
         }
-    }
-
-    fn format_due_date(&self, due_date: &str) -> String {
-        // Use human-readable date formatting similar to Todoist
-        format_human_date(due_date)
-    }
-
-    /// Format due datetime with time information if available
-    fn format_due_datetime(&self, due_datetime: &str) -> String {
-        format_human_datetime(due_datetime)
     }
 }
 
@@ -169,9 +159,11 @@ impl ListItem for TaskItem {
 
             // Use datetime formatting if available, otherwise use date formatting
             let formatted_date = if let Some(due_datetime) = &self.task.due_datetime {
-                self.format_due_datetime(due_datetime)
+                datetime::format_datetime(due_datetime, Some(display_config))
             } else {
-                self.format_due_date(due_date)
+                datetime::parse_date(due_date)
+                    .map(|d| d.format(&display_config.date_format).to_string())
+                    .unwrap_or_else(|_| due_date.clone())
             };
 
             line_spans.push(Span::styled(formatted_date, Style::default().fg(theme.due_date)));

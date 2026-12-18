@@ -103,7 +103,7 @@ impl BackendRegistry {
             uuid: ActiveValue::Set(uuid),
             backend_type: ActiveValue::Set(backend_type.clone()),
             name: ActiveValue::Set(name.clone()),
-            credentials: ActiveValue::Set(credentials),
+            credentials: ActiveValue::Set("{}".into()),
         };
 
         let storage = self.storage.lock().await;
@@ -143,7 +143,7 @@ impl BackendRegistry {
         // If credentials changed, validate and recreate instance
         if let Some(ref new_credentials) = credentials {
             let backend_instance = factory::create_backend(&backend_type, new_credentials)?;
-            active_model.credentials = ActiveValue::Set(new_credentials.clone());
+            active_model.credentials = ActiveValue::Set("{}".into());
 
             // Update in-memory cache
             let mut backends = self.backends.lock().await;

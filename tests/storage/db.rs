@@ -1,11 +1,11 @@
+use minimalist::entities::{backend, project, task};
+use minimalist::storage::LocalStorage;
 use sea_orm::sea_query::OnConflict;
 use sea_orm::{ActiveValue, ConnectionTrait, DbBackend, EntityTrait, Statement};
-use terminalist::entities::{backend, project, task};
-use terminalist::storage::LocalStorage;
 
 #[tokio::test]
 async fn test_local_storage_creation() {
-    let db_path = std::env::temp_dir().join(format!("terminalist-storage-{}.db", uuid::Uuid::new_v4()));
+    let db_path = std::env::temp_dir().join(format!("minimalist-storage-{}.db", uuid::Uuid::new_v4()));
 
     let first = LocalStorage::new_at(db_path.clone())
         .await
@@ -36,7 +36,7 @@ async fn test_local_storage_creation() {
 
 #[tokio::test]
 async fn test_stale_schema_version_rebuilds_cache() {
-    let db_path = std::env::temp_dir().join(format!("terminalist-schema-{}.db", uuid::Uuid::new_v4()));
+    let db_path = std::env::temp_dir().join(format!("minimalist-schema-{}.db", uuid::Uuid::new_v4()));
 
     let storage = LocalStorage::new_at(db_path.clone())
         .await
@@ -112,7 +112,7 @@ async fn test_stale_schema_version_rebuilds_cache() {
 async fn test_database_file_is_owner_only() {
     use std::os::unix::fs::PermissionsExt;
 
-    let db_path = std::env::temp_dir().join(format!("terminalist-perms-{}.db", uuid::Uuid::new_v4()));
+    let db_path = std::env::temp_dir().join(format!("minimalist-perms-{}.db", uuid::Uuid::new_v4()));
 
     let storage = LocalStorage::new_at(db_path.clone())
         .await
@@ -137,7 +137,7 @@ async fn test_database_file_is_owner_only() {
 /// insert appends a duplicate row instead of updating the cached one.
 #[tokio::test]
 async fn test_upsert_updates_the_cached_row() {
-    let db_path = std::env::temp_dir().join(format!("terminalist-upsert-{}.db", uuid::Uuid::new_v4()));
+    let db_path = std::env::temp_dir().join(format!("minimalist-upsert-{}.db", uuid::Uuid::new_v4()));
 
     let storage = LocalStorage::new_at(db_path.clone())
         .await

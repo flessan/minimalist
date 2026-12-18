@@ -1,21 +1,21 @@
 # Configuration Guide
 
-This document explains how to configure Terminalist.
+This document explains how to configure Minimalist.
 
 ## Configuration Files
 
-Terminalist supports configuration via TOML files. Configuration files are loaded in the following order of precedence:
-1. `./terminalist.toml` (project-specific config)
-2. `~/.config/terminalist/config.toml` (user config)
+Minimalist supports configuration via TOML files. Configuration files are loaded in the following order of precedence:
+1. `./minimalist.toml` (project-specific config)
+2. `~/.config/minimalist/config.toml` (user config)
 3. Built-in defaults
 
 ## Generate Default Configuration
 
 ```bash
-terminalist --generate-config
+minimalist --generate-config
 ```
 
-This creates a config file at `~/.config/terminalist/config.toml` with all available options.
+This creates a config file at `~/.config/minimalist/config.toml` with all available options.
 
 ## Configuration Options
 
@@ -37,7 +37,6 @@ time_format = "%H:%M"             # Time format for datetime fields
 show_descriptions = true          # Show task descriptions in list view
 show_durations = true             # Show task durations
 show_labels = true                # Show task labels
-show_project_colors = false       # Show project colors
 
 [logging]
 enabled = false                   # Enable logging to file
@@ -61,7 +60,7 @@ selection_bg = "DarkGray"         # Background color of the currently-highlighte
 background = "Reset"              # Background painted behind the whole UI ("Reset" keeps the terminal's own)
 ```
 
-Note: priority-flag colors (P1-P4) are not configurable. They're a fixed part of Terminalist's
+Note: priority-flag colors (P1-P4) are not configurable. They're a fixed part of Minimalist's
 visual language, so they're always red/orange/blue/white regardless of your `[theme]` settings.
 
 ### UI Configuration
@@ -86,7 +85,6 @@ visual language, so they're always red/orange/blue/white regardless of your `[th
 - **show_descriptions**: Whether to show task descriptions in the list view
 - **show_durations**: Whether to show task duration information
 - **show_labels**: Whether to show task labels as colored badges
-- **show_project_colors**: Whether to show project colors
 
 ### Logging Configuration
 
@@ -131,7 +129,7 @@ colors you want to change.
 A `[theme]` value that isn't a recognized color (a typo like `"Rde"`, or the wrong type entirely,
 like a number) never crashes the app or fails the rest of your config. Only that one field falls
 back to its default; everything else in `[theme]` (and the rest of the config file) loads
-normally. On startup, Terminalist shows a dialog listing exactly which field(s) fell back and the
+normally. On startup, Minimalist shows a dialog listing exactly which field(s) fell back and the
 line number in your config file where the problem is, for example:
 
 ```
@@ -139,5 +137,5 @@ line number in your config file where the problem is, for example:
 
 • theme.danger (line 12): 'notacolor' is not a valid color, using default
 
-Fix these in your config file, then restart Terminalist.
+Fix these in your config file, then restart Minimalist.
 ```

@@ -1,4 +1,4 @@
-# Contributing to Terminalist
+# Contributing to Minimalist
 
 Thanks for taking the time to contribute!
 

@@ -1,5 +1,5 @@
-use terminalist::config::Config;
-use terminalist::utils::datetime;
+use minimalist::config::Config;
+use minimalist::utils::datetime;
 
 #[test]
 fn test_default_config() {
@@ -7,7 +7,6 @@ fn test_default_config() {
     assert_eq!(config.ui.default_project, "today");
     assert_eq!(config.sync.auto_sync_interval_minutes, 5);
     assert!(config.display.show_descriptions);
-    assert!(!config.display.show_project_colors);
     assert!(!config.logging.enabled);
 }
 
@@ -59,7 +58,6 @@ enabled = true
     assert_eq!(config.sync.auto_sync_interval_minutes, 5); // default value
     assert_eq!(config.display.date_format, datetime::TODOIST_DATE_FORMAT); // default value
     assert!(config.display.show_descriptions); // default value
-    assert!(!config.display.show_project_colors); // default value
 }
 
 #[test]
@@ -83,7 +81,7 @@ fn test_generate_config_creates_directory() {
     use std::fs;
 
     // Create a temporary path that doesn't exist
-    let temp_dir = std::env::temp_dir().join("terminalist_test_config");
+    let temp_dir = std::env::temp_dir().join("minimalist_test_config");
     let config_path = temp_dir.join("nested").join("config.toml");
 
     // Ensure the directory doesn't exist initially
@@ -103,7 +101,7 @@ fn test_generate_config_creates_directory() {
 
     // Verify the file contains expected content
     let content = fs::read_to_string(&config_path).unwrap();
-    assert!(content.contains("# Terminalist Configuration File"));
+    assert!(content.contains("# Minimalist Configuration File"));
     assert!(content.contains("default_project = \"today\""));
 
     // Clean up
@@ -112,10 +110,10 @@ fn test_generate_config_creates_directory() {
 
 #[test]
 fn test_load_from_file_with_missing_theme_section_uses_defaults() {
+    use minimalist::theme::Theme;
     use std::fs;
-    use terminalist::theme::Theme;
 
-    let path = std::env::temp_dir().join("terminalist_test_no_theme.toml");
+    let path = std::env::temp_dir().join("minimalist_test_no_theme.toml");
     fs::write(&path, "[ui]\nsidebar_width = 35\n").unwrap();
 
     let (config, warnings) = Config::load_from_file(&path).unwrap();
@@ -129,10 +127,10 @@ fn test_load_from_file_with_missing_theme_section_uses_defaults() {
 
 #[test]
 fn test_load_from_file_with_malformed_color_falls_back_and_warns() {
+    use minimalist::theme::Theme;
     use std::fs;
-    use terminalist::theme::Theme;
 
-    let path = std::env::temp_dir().join("terminalist_test_bad_theme.toml");
+    let path = std::env::temp_dir().join("minimalist_test_bad_theme.toml");
     fs::write(
         &path,
         "[theme]\naccent = \"Magenta\"\ndanger = \"notacolor\"\nborder = 5\n",
@@ -147,7 +145,7 @@ fn test_load_from_file_with_malformed_color_falls_back_and_warns() {
     assert_eq!(config.theme.border, Theme::default().border);
 
     // Other sections were unaffected.
-    assert_eq!(config.ui.sidebar_width, terminalist::constants::SIDEBAR_DEFAULT_WIDTH);
+    assert_eq!(config.ui.sidebar_width, minimalist::constants::SIDEBAR_DEFAULT_WIDTH);
 
     assert_eq!(warnings.len(), 2);
     assert!(warnings.iter().any(|w| w.field == "danger" && w.line == 3));
@@ -161,7 +159,7 @@ fn test_load_from_file_with_malformed_ui_section_still_fails() {
     use std::fs;
 
     // Unrelated (non-theme) sections must keep their existing strict behavior.
-    let path = std::env::temp_dir().join("terminalist_test_bad_ui.toml");
+    let path = std::env::temp_dir().join("minimalist_test_bad_ui.toml");
     fs::write(&path, "[ui]\nsidebar_width = \"not a number\"\n").unwrap();
 
     let result = Config::load_from_file(&path);

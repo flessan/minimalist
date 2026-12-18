@@ -45,6 +45,7 @@ pub struct TaskListComponent {
     pub sections: Vec<section::Model>,
     pub projects: Vec<project::Model>,
     pub labels: Vec<label::Model>,
+    pub badges: std::sync::Arc<std::collections::HashMap<Uuid, Vec<label::Model>>>,
     // Keep raw task data for building items
     pub tasks: Vec<task::Model>,
     pub display_config: DisplayConfig,
@@ -69,6 +70,7 @@ impl TaskListComponent {
             sections: Vec::new(),
             projects: Vec::new(),
             labels: Vec::new(),
+            badges: Default::default(),
             display_config: DisplayConfig::default(),
             scrollbar_helper: ScrollbarHelper::new(),
             theme: Theme::default(),
@@ -91,6 +93,21 @@ impl TaskListComponent {
         labels: Vec<label::Model>,
         sidebar_selection: SidebarSelection,
     ) {
+        // The repository has already restricted the view. Promote only missing parents,
+        // or a child in a different date group. Never change the stored relationship.
+        let mut tasks = tasks;
+        let dates: std::collections::HashMap<_, _> = tasks.iter().map(|t| (t.uuid, t.due_date.clone())).collect();
+        let calendar = matches!(
+            sidebar_selection,
+            SidebarSelection::Today | SidebarSelection::Upcoming | SidebarSelection::Tomorrow
+        );
+        for task in &mut tasks {
+            if let Some(parent) = task.parent_uuid {
+                if dates.get(&parent).is_none_or(|date| calendar && date != &task.due_date) {
+                    task.parent_uuid = None;
+                }
+            }
+        }
         self.tasks = tasks;
         self.sections = sections;
         self.projects = projects;
@@ -258,7 +275,7 @@ impl TaskListComponent {
                 HEADER_TOMORROW.to_string()
             } else {
                 let weekday = due_date.format("%A").to_string();
-                let formatted_date = due_date.format("%b %d").to_string();
+                let formatted_date = due_date.format(&self.display_config.date_format).to_string();
                 format!("📊 {} - {}", weekday, formatted_date)
             };
 
@@ -324,12 +341,8 @@ impl TaskListComponent {
     /// Build items for Label view
     fn build_label_items(&mut self, _label_id: &Uuid) {
         // Filter tasks that have the specific label (only root tasks - subtasks will be added recursively)
-        let filtered_tasks: Vec<task::Model> = self
-            .tasks
-            .iter()
-            .filter(|task| task.parent_uuid.is_none()) // TODO: Add label filtering
-            .cloned()
-            .collect();
+        let filtered_tasks: Vec<task::Model> =
+            self.tasks.iter().filter(|task| task.parent_uuid.is_none()).cloned().collect();
 
         for task in filtered_tasks {
             self.add_task_and_children_to_items(task, 0);
@@ -349,8 +362,8 @@ impl TaskListComponent {
             .map(|p| p.name.clone());
 
         // Create and add the task item
-        // TODO: Load task-label relationships from database
-        let task_item = TaskItem::new(task.clone(), depth, child_count, project_name, Vec::new());
+        let badges = self.badges.get(&task.uuid).cloned().unwrap_or_else(Vec::new);
+        let task_item = TaskItem::new(task.clone(), depth, child_count, project_name, badges);
         self.items.push(TaskListItemType::Task(Box::new(task_item)));
 
         // Find and add children
@@ -617,8 +630,10 @@ impl Component for TaskListComponent {
             let empty_message = match &self.sidebar_selection {
                 SidebarSelection::Today => "No tasks due today. Press 'a' to create a task or 'r' to sync.",
                 SidebarSelection::Tomorrow => "No tasks due tomorrow. Press 'a' to create a task or 'r' to sync.",
+                SidebarSelection::Label(_) => "No tasks with this label. Press r to sync.",
+                SidebarSelection::Upcoming => "Nothing scheduled in the next 90 days.",
                 _ if self.projects.is_empty() => "No projects available. Press 'r' to sync or 'A' to create a project.",
-                _ => "No tasks in this view. Press 'a' to create a task.",
+                _ => "No tasks here. Press a to add one.",
             };
 
             List::new(vec![RatatuiListItem::new(empty_message)])

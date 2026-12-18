@@ -44,7 +44,9 @@ pub fn create_selection_paragraph(value: String, field_title: &str, theme: &Them
         .title_style(Style::default().fg(theme.text))
         .style(Style::default().fg(theme.border_dim));
 
-    Paragraph::new(value).block(block).style(Style::default().fg(theme.text))
+    Paragraph::new(format!("› {value}"))
+        .block(block)
+        .style(Style::default().fg(theme.info).add_modifier(Modifier::BOLD))
 }
 
 /// Instruction shortcut definition: (key, color, description)
@@ -77,6 +79,6 @@ pub mod shortcuts {
     }
 
     pub fn tab_select(theme: &Theme) -> InstructionShortcut {
-        ("Tab", theme.info, " Select")
+        ("Tab/⇧Tab", theme.info, "")
     }
 }

@@ -1,17 +1,17 @@
-# Terminalist - Todoist Terminal Client
+# Minimalist - Todoist Terminal Client
 
 [![Rust](https://img.shields.io/badge/rust-1.94%2B-orange.svg)](https://www.rust-lang.org)
-[![Build Status](https://github.com/romaintb/terminalist/workflows/CI/badge.svg)](https://github.com/romaintb/terminalist/actions)
-[![Crates.io](https://img.shields.io/crates/v/terminalist.svg)](https://crates.io/crates/terminalist)
+[![Build Status](https://github.com/flessan/minimalist/workflows/CI/badge.svg)](https://github.com/flessan/minimalist/actions)
+[![Crates.io](https://img.shields.io/crates/v/minimalist.svg)](https://crates.io/crates/minimalist)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Terminal](https://img.shields.io/badge/terminal-TUI-brightgreen.svg)](https://github.com/romaintb/terminalist)
+[![Terminal](https://img.shields.io/badge/terminal-TUI-brightgreen.svg)](https://github.com/flessan/minimalist)
 [![Todoist](https://img.shields.io/badge/Todoist-API-red.svg)](https://developer.todoist.com)
 
 **📖 Documentation:** [Configuration](docs/CONFIGURATION.md) | [Keyboard Shortcuts](docs/KEYBOARD_SHORTCUTS.md) | [Development](docs/DEVELOPMENT.md) | [Architecture](docs/ARCHITECTURE.md)
 
 A terminal application for interacting with Todoist, built in Rust with a modern TUI interface.
 
-<img src="docs/images/screenshot1.png" width="48%" alt="Terminalist Main Interface"> <img src="docs/images/screenshot2.png" width="48%" alt="Terminalist Project View">
+<img src="docs/images/screenshot1.png" width="48%" alt="Minimalist Main Interface"> <img src="docs/images/screenshot2.png" width="48%" alt="Minimalist Project View">
 
 ## Features
 
@@ -30,41 +30,41 @@ A terminal application for interacting with Todoist, built in Rust with a modern
 
 ## Installation
 
-[![Packaging status](https://repology.org/badge/vertical-allrepos/terminalist.svg)](https://repology.org/project/terminalist/versions)
+[![Packaging status](https://repology.org/badge/vertical-allrepos/minimalist.svg)](https://repology.org/project/minimalist/versions)
 
 ### Option 1: Install from Homebrew (macOS & Linux)
 
 ```bash
-brew tap romaintb/terminalist
-brew install terminalist
+brew tap flessan/minimalist
+brew install minimalist
 ```
 
 ### Option 2: Install from AUR (Arch Linux)
 
 ```bash
-yay -S terminalist # Or any other AUR helper (eg: paru)
+yay -S minimalist # Or any other AUR helper (eg: paru)
 ```
 
 ### Option 3: Install from Crates.io
 
 ```bash
-cargo install terminalist
+cargo install minimalist
 ```
 
 ### Option 4: Build from Source
 
 ```bash
 # Clone the repository
-git clone https://github.com/romaintb/terminalist.git; cd terminalist
+git clone https://github.com/flessan/minimalist.git; cd minimalist
 cargo build --release # Build the project
 cargo run --release # Run the application
 ```
 
-The binary will be available at `target/release/terminalist` after building.
+The binary will be available at `target/release/minimalist` after building.
 
 ### Help Wanted: Package Maintainers
 
-We support Homebrew for installation! For other distributions (Debian/Ubuntu, Fedora, NixOS, etc.), we're looking for help packaging Terminalist. If you're interested in maintaining a package, please open an issue or submit a PR!
+We support Homebrew for installation! For other distributions (Debian/Ubuntu, Fedora, NixOS, etc.), we're looking for help packaging Minimalist. If you're interested in maintaining a package, please open an issue or submit a PR!
 
 ## Setup
 
@@ -83,27 +83,27 @@ export TODOIST_API_TOKEN=your_token_here
 
 ```bash
 # Generate a default config file with all available options
-terminalist --generate-config
+minimalist --generate-config
 ```
 
-This creates a config file at `~/.config/terminalist/config.toml` with customizable settings.
+This creates a config file at `~/.config/minimalist/config.toml` with customizable settings.
 
 ### 4. Run the Application
 
 ```bash
-terminalist
+minimalist
 ```
 
 ## Configuration
 
-Terminalist supports customization via TOML configuration files.
+Minimalist supports customization via TOML configuration files.
 
 ```bash
 # Generate a default config file with all available options
-terminalist --generate-config
+minimalist --generate-config
 ```
 
-This creates a config file at `~/.config/terminalist/config.toml`.
+This creates a config file at `~/.config/minimalist/config.toml`.
 
 📖 **See [Configuration Guide](docs/CONFIGURATION.md) for detailed configuration options.**
 
@@ -127,7 +127,7 @@ Essential keyboard shortcuts to get started:
 
 ## How It Works
 
-Terminalist uses a smart sync mechanism:
+Minimalist uses a smart sync mechanism:
 - **Fast Startup**: Cached data from the last run is shown instantly while the sync runs
 - **Startup Sync**: Syncs with Todoist once on startup, in the background
 - **Periodic Sync**: Re-syncs every `auto_sync_interval_minutes` (5 by default, `0` disables it)

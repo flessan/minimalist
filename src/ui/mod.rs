@@ -1,4 +1,4 @@
-//! User Interface module for the Terminalist application.
+//! User Interface module for the Minimalist application.
 //!
 //! This module contains all user interface components, rendering logic, and user interaction
 //! handling for the terminal-based Todoist client. It provides a comprehensive UI framework
@@ -26,11 +26,11 @@
 //! the terminal interface and starts the application event loop:
 //!
 //! ```rust,no_run
-//! use terminalist::ui::run_app;
-//! use terminalist::sync::SyncService;
-//! use terminalist::config::Config;
-//! use terminalist::backend_registry::BackendRegistry;
-//! use terminalist::storage::LocalStorage;
+//! use minimalist::ui::run_app;
+//! use minimalist::sync::SyncService;
+//! use minimalist::config::Config;
+//! use minimalist::backend_registry::BackendRegistry;
+//! use minimalist::storage::LocalStorage;
 //! use std::sync::Arc;
 //! use tokio::sync::Mutex;
 //!

@@ -1,6 +1,6 @@
 # Development Guide
 
-This document contains information for developers contributing to Terminalist.
+This document contains information for developers contributing to Minimalist.
 
 ## Development Setup
 

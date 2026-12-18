@@ -218,6 +218,7 @@ impl AppComponent {
                 Action::None
             }
             Action::DataLoaded {
+                links,
                 kind,
                 projects,
                 labels,
@@ -239,6 +240,14 @@ impl AppComponent {
                     _ => None,
                 };
 
+                let mut badges = std::collections::HashMap::new();
+                for link in links {
+                    if let Some(label) = labels.iter().find(|l| l.uuid == link.label_uuid) {
+                        badges.entry(link.task_uuid).or_insert_with(Vec::new).push(label.clone());
+                    }
+                }
+                self.task_list.badges = std::sync::Arc::new(badges);
+                self.dialog.badges = self.task_list.badges.clone();
                 self.state.update_data(projects, labels, sections, tasks);
 
                 if kind == LoadKind::Initial {

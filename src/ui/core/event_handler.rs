@@ -6,7 +6,7 @@ pub async fn next_event() -> anyhow::Result<EventType> {
     // Check for terminal events without blocking first
     if poll(Duration::from_millis(0))? {
         match crossterm::event::read()? {
-            Event::Key(key) => {
+            Event::Key(key) if key.kind != crossterm::event::KeyEventKind::Release => {
                 return Ok(EventType::Key(key));
             }
             Event::Mouse(mouse) => {

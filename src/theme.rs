@@ -1,4 +1,4 @@
-//! Theme configuration for the Terminalist TUI.
+//! Theme configuration for the Minimalist TUI.
 //!
 //! Defines the set of semantic colors used throughout the UI. Each field maps to a
 //! meaning (e.g. "danger", "accent") rather than a specific widget, so a single change
@@ -131,7 +131,7 @@ pub fn format_warnings(warnings: &[ThemeWarning]) -> Option<String> {
         message.push_str(&format!("\n• {warning}"));
     }
 
-    message.push_str("\n\nFix these in your config file, then restart Terminalist.");
+    message.push_str("\n\nFix these in your config file, then restart Minimalist.");
 
     Some(message)
 }

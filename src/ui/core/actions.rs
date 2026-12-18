@@ -77,6 +77,7 @@ pub enum Action {
     SyncCompleted(SyncStatus),
     SyncFailed(String),
     DataLoaded {
+        links: Vec<crate::entities::task_label::Model>,
         kind: LoadKind,
         projects: Vec<crate::entities::project::Model>,
         labels: Vec<crate::entities::label::Model>,

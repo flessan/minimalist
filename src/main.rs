@@ -1,6 +1,6 @@
-//! Terminalist - A Terminal User Interface (TUI) for Todoist
+//! Minimalist - A Terminal User Interface (TUI) for Todoist
 //!
-//! This is the main entry point for the Terminalist application.
+//! This is the main entry point for the Minimalist application.
 //! It handles command-line arguments, configuration loading, and
 //! initializes the synchronization service before launching the UI.
 //!
@@ -13,15 +13,15 @@
 //!
 //! # Environment Variables
 //!
-//! * `TODOIST_API_TOKEN` - Your Todoist API token (required)
+//! * `TODOIST_API_TOKEN` - Todoist token (or use the private token file)
 
 use anyhow::{Context, Result};
+use minimalist::{backend_registry, config, logger, storage, sync, ui};
 use std::env;
 use std::sync::Arc;
-use terminalist::{backend_registry, config, logger, storage, sync, ui};
 use tokio::sync::Mutex;
 
-/// Main entry point for the Terminalist application.
+/// Main entry point for the Minimalist application.
 ///
 /// This function:
 /// 1. Parses command-line arguments
@@ -52,26 +52,38 @@ async fn main() -> Result<()> {
     }
 
     if show_help {
-        println!("Terminalist - A TUI for Todoist");
+        println!("Minimalist - A TUI for Todoist");
         println!();
         println!("USAGE:");
-        println!("    terminalist [OPTIONS]");
+        println!("    minimalist [OPTIONS]");
         println!();
         println!("OPTIONS:");
         println!("    -h, --help           Show this help message");
         println!("    -V, --version        Show version information");
-        println!("    -d, --debug          Start from cached data and skip initial sync");
+        println!("    -d, --debug          Offline cache only (no token needed)");
         println!("    --generate-config    Generate a default configuration file");
         println!();
         println!("ENVIRONMENT VARIABLES:");
-        println!("    TODOIST_API_TOKEN    Your Todoist API token (required)");
+        println!("    TODOIST_API_TOKEN    Todoist token (or use the private token file)");
         println!();
         return Ok(());
     }
 
+    let path = config::Config::get_default_config_path()?;
+    let old = dirs::config_dir()
+        .context("No config directory")?
+        .join("terminalist/config.toml");
+    if !path.try_exists()? && old.try_exists()? {
+        migrate_config(&old, &path)?;
+    }
     // Handle config generation
     if generate_config {
-        let config_path = config::Config::get_default_config_path()?;
+        let config_path = path;
+        anyhow::ensure!(
+            !config_path.try_exists()?,
+            "Configuration already exists: {}",
+            config_path.display()
+        );
 
         // Create config directory if it doesn't exist
         if let Some(parent) = config_path.parent() {
@@ -94,17 +106,6 @@ async fn main() -> Result<()> {
         log::warn!("{warning}");
     }
 
-    // Check if API token is set
-    if std::env::var("TODOIST_API_TOKEN").is_err() {
-        eprintln!("❌ Error: TODOIST_API_TOKEN environment variable not set");
-        eprintln!("\n💡 To use this app:");
-        eprintln!("1. Go to https://app.todoist.com/app/settings/integrations/developer and copy your API token");
-        eprintln!("2. Set it as environment variable: export TODOIST_API_TOKEN=your_token_here");
-        eprintln!("3. Run the app again to see your actual data!");
-        eprintln!("\n💡 Use --help for more options");
-        return Ok(());
-    }
-
     // Initialize storage
     let local_storage = Arc::new(Mutex::new(storage::LocalStorage::new(debug_mode).await?));
 
@@ -113,7 +114,11 @@ async fn main() -> Result<()> {
 
     // Reuse the persisted Todoist backend when present. Updating its credentials also
     // creates the in-memory backend instance needed by the sync service.
-    let api_token = std::env::var("TODOIST_API_TOKEN")?;
+    if debug_mode {
+        let service = sync::SyncService::new(backend_registry, uuid::Uuid::nil(), true).await?;
+        return ui::run_app(service, config, theme_warnings).await;
+    }
+    let api_token = read_token()?;
     let credentials = serde_json::json!({ "api_token": api_token }).to_string();
 
     let existing_todoist = backend_registry
@@ -151,4 +156,43 @@ async fn main() -> Result<()> {
     }
 
     Ok(())
+}
+
+fn migrate_config(old: &std::path::Path, path: &std::path::Path) -> Result<()> {
+    let dir = path.parent().context("Missing configuration directory")?;
+    std::fs::create_dir_all(dir)?;
+    let tmp = dir.join(uuid::Uuid::new_v4().to_string());
+    let result = std::fs::copy(old, &tmp).and_then(|_| std::fs::hard_link(&tmp, path));
+    let _ = std::fs::remove_file(tmp);
+    result.context("Cannot migrate legacy config")
+}
+fn read_token() -> Result<String> {
+    if let Ok(token) = env::var("TODOIST_API_TOKEN") {
+        if !token.trim().is_empty() {
+            return Ok(token.trim().into());
+        }
+    }
+    let path = config::Config::get_xdg_config_dir()?.join("token");
+    read_private_token(&path)
+}
+fn read_private_token(path: &std::path::Path) -> Result<String> {
+    use std::io::Read;
+    let meta = path
+        .symlink_metadata()
+        .with_context(|| format!("Set TODOIST_API_TOKEN or create {} (0600)", path.display()))?;
+    anyhow::ensure!(meta.is_file(), "Token must be a regular file, not a symlink");
+    let mut file = std::fs::File::open(path)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let opened = file.metadata()?;
+        anyhow::ensure!(
+            opened.mode() & 0o777 == 0o600 && opened.ino() == meta.ino() && opened.dev() == meta.dev(),
+            "Token file must have mode 0600"
+        );
+    }
+    let mut token = String::new();
+    file.read_to_string(&mut token)?;
+    anyhow::ensure!(token.split_whitespace().count() == 1, "Expected a single Todoist token");
+    Ok(token.trim().into())
 }

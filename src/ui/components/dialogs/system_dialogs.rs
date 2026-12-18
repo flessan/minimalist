@@ -194,7 +194,7 @@ pub fn render_help_dialog(
     theme: &Theme,
 ) {
     let help_content = r"
-TERMINALIST - Todoist Terminal Client
+MINIMALIST - Todoist Terminal Client
 ====================================
 
 NAVIGATION
@@ -203,7 +203,9 @@ j/k         Navigate tasks (down/up)
 J/K         Navigate sidebar entries (down/up)
 H/L         Collapse/expand the folder under the sidebar cursor
 Mouse       Click sidebar items or tasks, scroll wheel to scroll
-Enter       Select project/task or confirm action
+Enter       Toggle task or confirm dialog
+Tab         Next project / parent in creation or task edit
+Shift+Tab   Previous project / parent
 Esc         Close the dialog on screen, or quit if none is open
 
 PROJECT & LABEL MANAGEMENT
@@ -227,7 +229,8 @@ W           Set task due date to next week end (Saturday)
 
 SYNC & DATA
 -----------
-r           Force sync with Todoist
+r           Force sync with Todoist (online)
+R           Reload cache (--debug only)
 /           Search across all tasks
 G           Open the log dialog
 Ctrl+C      Quit application

@@ -17,7 +17,7 @@ pub fn render_project_creation_dialog(
     selected_parent_index: Option<usize>,
     theme: &Theme,
 ) {
-    let dialog_area = LayoutManager::centered_rect_lines(65, 12, area);
+    let dialog_area = LayoutManager::centered_rect_lines(if area.width < 90 { 96 } else { 65 }, 12, area);
     f.render_widget(Clear, dialog_area);
 
     let main_block = common::create_dialog_block("New Project", theme.project_accent);
@@ -28,8 +28,8 @@ pub fn render_project_creation_dialog(
         .direction(Direction::Vertical)
         .margin(1)
         .constraints([
-            Constraint::Length(4), // Project name input field (borders + content)
-            Constraint::Length(4), // Parent project field (borders + content)
+            Constraint::Length(3), // Project name input field (borders + content)
+            Constraint::Length(3), // Parent project field (borders + content)
             Constraint::Length(1), // Spacer
             Constraint::Length(1), // Instructions
         ])
@@ -93,7 +93,7 @@ pub fn render_project_edit_dialog(
         .direction(Direction::Vertical)
         .margin(1)
         .constraints([
-            Constraint::Length(4), // Input field (borders + content)
+            Constraint::Length(3), // Input field (borders + content)
             Constraint::Length(1), // Spacer
             Constraint::Length(1), // Instructions
         ])

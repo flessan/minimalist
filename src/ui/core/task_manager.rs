@@ -140,18 +140,25 @@ impl TaskManager {
                 (Ok(projects), Ok(labels), Ok(sections)) => {
                     // Get tasks based on sidebar selection
                     let tasks = match sidebar_selection {
-                        SidebarSelection::Today => sync_service.get_tasks_for_today().await.unwrap_or_default(),
-                        SidebarSelection::Tomorrow => sync_service.get_tasks_for_tomorrow().await.unwrap_or_default(),
-                        SidebarSelection::Upcoming => sync_service.get_tasks_for_upcoming().await.unwrap_or_default(),
-                        SidebarSelection::Project(uuid) => {
-                            sync_service.get_tasks_for_project(&uuid).await.unwrap_or_default()
-                        }
-                        SidebarSelection::Label(uuid) => {
-                            sync_service.get_tasks_with_label(uuid).await.unwrap_or_default()
-                        }
+                        SidebarSelection::Today => sync_service.get_tasks_for_today().await,
+                        SidebarSelection::Tomorrow => sync_service.get_tasks_for_tomorrow().await,
+                        SidebarSelection::Upcoming => sync_service.get_tasks_for_upcoming().await,
+                        SidebarSelection::Project(uuid) => sync_service.get_tasks_for_project(&uuid).await,
+                        SidebarSelection::Label(uuid) => sync_service.get_tasks_with_label(uuid).await,
                     };
 
+                    let (tasks, links) = match (tasks, sync_service.task_links().await) {
+                        (Ok(tasks), Ok(links)) => (tasks, links),
+                        (Err(e), _) | (_, Err(e)) => {
+                            let _ =
+                                action_sender.send(Action::ShowDialog(crate::ui::core::actions::DialogType::Error(
+                                    format!("Failed to load tasks and labels: {e:#}"),
+                                )));
+                            return;
+                        }
+                    };
                     let _ = action_sender.send(Action::DataLoaded {
+                        links,
                         kind,
                         projects,
                         labels,
@@ -183,8 +190,11 @@ impl TaskManager {
                 Ok(results) => {
                     let _ = action_sender.send(Action::SearchResultsLoaded { query, results });
                 }
-                // Search failures stay silent: no dialog, no toast.
-                Err(e) => log::warn!("Failed to search tasks: {e}"),
+                Err(e) => {
+                    let _ = action_sender.send(Action::ShowDialog(crate::ui::core::actions::DialogType::Error(
+                        format!("Search failed: {e:#}"),
+                    )));
+                }
             }
         });
 

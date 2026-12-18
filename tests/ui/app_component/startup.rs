@@ -2,17 +2,17 @@
 
 #[tokio::test]
 async fn startup_loads_cached_data_when_the_backend_is_unavailable() {
+    use minimalist::config::Config;
+    use minimalist::entities::{backend, project};
+    use minimalist::storage::LocalStorage;
+    use minimalist::sync::SyncService;
+    use minimalist::ui::app_component::AppComponent;
     use sea_orm::{EntityTrait, Set};
     use std::sync::Arc;
-    use terminalist::config::Config;
-    use terminalist::entities::{backend, project};
-    use terminalist::storage::LocalStorage;
-    use terminalist::sync::SyncService;
-    use terminalist::ui::app_component::AppComponent;
     use tokio::sync::Mutex;
     use uuid::Uuid;
 
-    let db_path = std::env::temp_dir().join(format!("terminalist-offline-{}.db", Uuid::new_v4()));
+    let db_path = std::env::temp_dir().join(format!("minimalist-offline-{}.db", Uuid::new_v4()));
     let storage = LocalStorage::new_at(db_path.clone()).await.unwrap();
     let backend_uuid = Uuid::new_v4();
 

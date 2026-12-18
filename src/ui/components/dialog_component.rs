@@ -46,6 +46,7 @@ pub struct DialogComponent {
     pub cursor_position: usize,
     pub projects: Vec<project::Model>,
     pub labels: Vec<label::Model>,
+    pub badges: std::sync::Arc<std::collections::HashMap<Uuid, Vec<label::Model>>>,
     pub tasks: Vec<task::Model>,
     pub selected_project_index: usize,
     pub selected_parent_project_index: Option<usize>, // For project creation parent selection
@@ -75,6 +76,7 @@ impl DialogComponent {
             cursor_position: 0,
             projects: Vec::new(),
             labels: Vec::new(),
+            badges: Default::default(),
             tasks: Vec::new(),
             selected_project_index: 0,
             selected_parent_project_index: None,
@@ -114,7 +116,10 @@ impl DialogComponent {
 
     /// Get root projects (projects without a parent) for parent selection
     pub fn get_root_projects(&self) -> Vec<&project::Model> {
-        self.projects.iter().filter(|project| project.parent_uuid.is_none()).collect()
+        self.projects
+            .iter()
+            .filter(|project| project.parent_uuid.is_none() && !project.is_inbox_project)
+            .collect()
     }
 
     /// Get all non-inbox projects for task creation (excludes inbox project)
@@ -494,13 +499,13 @@ impl DialogComponent {
                     .map(|p| p.name.clone());
 
                 // Create TaskItem with the same formatting as main task list
-                // TODO: Load task-label relationships from database
+                let badges = self.badges.get(&task.uuid).cloned().unwrap_or_else(Vec::new);
                 let task_item = TaskItem::new(
                     task.clone(),
                     0, // depth: 0 for search results (no indentation)
                     0, // child_count: 0 for search results
                     project_name,
-                    Vec::new(),
+                    badges,
                 );
 
                 // Use the same render method as main task list
@@ -523,7 +528,10 @@ impl DialogComponent {
 }
 
 /// Advance a cursor over `len` items, through a virtual "none" slot after the last one.
-fn cycle(current: Option<usize>, len: usize) -> Option<usize> {
+fn cycle(current: Option<usize>, len: usize, reverse: bool) -> Option<usize> {
+    if reverse {
+        return current.unwrap_or(len).checked_sub(1);
+    }
     let next = current.map_or(0, |index| (index + 1) % (len + 1));
     (next < len).then_some(next)
 }
@@ -583,7 +591,7 @@ impl DialogComponent {
     }
 
     /// `Tab` cycles the project selector of whichever dialog is open.
-    fn cycle_project_selection(&mut self) {
+    fn cycle_project_selection(&mut self, reverse: bool) {
         match self.dialog_type {
             // Editing: every project is a valid destination, inbox included, and the task
             // always sits in one of them.
@@ -591,7 +599,12 @@ impl DialogComponent {
                 let current = self
                     .selected_task_project_uuid
                     .and_then(|uuid| self.projects.iter().position(|project| project.uuid == uuid));
-                let next = current.map_or(0, |index| (index + 1) % self.projects.len());
+                let len = self.projects.len();
+                let next = if reverse {
+                    (current.unwrap_or(0) + len - 1) % len
+                } else {
+                    current.map_or(0, |index| (index + 1) % len)
+                };
                 self.selected_task_project_uuid = Some(self.projects[next].uuid);
             }
             // Creating: the inbox is the "none" slot at the end of the cycle.
@@ -601,11 +614,14 @@ impl DialogComponent {
                 let current = self
                     .selected_task_project_uuid
                     .and_then(|uuid| uuids.iter().position(|candidate| *candidate == uuid));
-                self.selected_task_project_uuid = cycle(current, uuids.len()).map(|next| uuids[next]);
+                self.selected_task_project_uuid = cycle(current, uuids.len(), reverse).map(|next| uuids[next]);
             }
             Some(DialogType::ProjectCreation) => {
-                self.selected_parent_project_index =
-                    cycle(self.selected_parent_project_index, self.get_root_projects().len());
+                self.selected_parent_project_index = cycle(
+                    self.selected_parent_project_index,
+                    self.get_root_projects().len(),
+                    reverse,
+                );
             }
             _ => {}
         }
@@ -614,6 +630,17 @@ impl DialogComponent {
 
 impl Component for DialogComponent {
     fn handle_key_events(&mut self, key: KeyEvent) -> Action {
+        use crossterm::event::{KeyEventKind, KeyModifiers};
+        if key.kind == KeyEventKind::Release {
+            return Action::None;
+        }
+        if matches!(key.code, KeyCode::Tab | KeyCode::BackTab | KeyCode::Char('\t'))
+            || (key.code == KeyCode::Char('i') && key.modifiers == KeyModifiers::CONTROL)
+        {
+            self.cycle_project_selection(key.code == KeyCode::BackTab || key.modifiers.contains(KeyModifiers::SHIFT));
+            return Action::None;
+        }
+
         match &self.dialog_type {
             None => Action::None,
             // Scrollable dialogs. Any key that does not scroll dismisses the info and error
@@ -655,10 +682,6 @@ impl Component for DialogComponent {
             _ => match key.code {
                 KeyCode::Esc => Action::HideDialog,
                 KeyCode::Enter => self.handle_submit(),
-                KeyCode::Tab => {
-                    self.cycle_project_selection();
-                    Action::None
-                }
                 code => {
                     self.handle_input_key(code);
                     Action::None
@@ -670,6 +693,7 @@ impl Component for DialogComponent {
     fn update(&mut self, action: Action) -> Action {
         match action {
             Action::ShowDialog(dialog_type) => {
+                self.clear_dialog();
                 // Check if this is a task creation dialog before moving the value
                 let is_task_creation = matches!(dialog_type, DialogType::TaskCreation { .. });
 

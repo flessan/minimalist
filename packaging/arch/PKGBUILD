@@ -1,0 +1,31 @@
+# Build the current checkout, including local changes. Run makepkg from packaging/arch.
+pkgname=minimalist
+pkgver=0.6.1
+pkgrel=1
+pkgdesc='Terminal client for Todoist with a local SQLite cache'
+arch=('x86_64' 'aarch64')
+url='https://github.com/flessan/minimalist'
+license=('MIT')
+depends=('glibc' 'gcc-libs' 'ca-certificates' 'bash' 'util-linux')
+makedepends=('rust>=1.94')
+options=('!lto')
+
+build() {
+    cd "$startdir/../.."
+    CARGO_TARGET_DIR="$srcdir/target" cargo build --release --locked
+}
+
+check() {
+    cd "$startdir/../.."
+    CARGO_TARGET_DIR="$srcdir/target" cargo test --locked
+    bash tests/launcher.sh
+}
+
+package() {
+    cd "$startdir/../.."
+    install -Dm755 "$srcdir/target/release/minimalist" "$pkgdir/usr/bin/minimalist"
+    install -Dm755 packaging/minimalist-launch "$pkgdir/usr/bin/minimalist-launch"
+    install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+    install -Dm644 README.md "$pkgdir/usr/share/doc/$pkgname/README.md"
+    install -Dm644 packaging/hyprland.{conf,lua} -t "$pkgdir/usr/share/doc/$pkgname/"
+}

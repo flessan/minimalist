@@ -1,4 +1,4 @@
-use terminalist::ui::core::task_manager::TaskManager;
+use minimalist::ui::core::task_manager::TaskManager;
 
 #[test]
 fn test_task_manager_creation() {

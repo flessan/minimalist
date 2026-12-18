@@ -7,6 +7,11 @@ use sea_orm::{ActiveValue, EntityTrait, IntoActiveModel, TransactionTrait};
 use uuid::Uuid;
 
 impl SyncService {
+    pub(crate) async fn task_links(&self) -> Result<Vec<crate::entities::task_label::Model>> {
+        let storage = self.storage.lock().await;
+        Ok(crate::entities::task_label::Entity::find().all(&storage.conn).await?)
+    }
+
     /// Retrieves all tasks for a specific project from local storage.
     ///
     /// # Arguments
@@ -637,7 +642,7 @@ mod tests {
         due_datetime: Option<&str>,
         reported: BackendTask,
     ) -> (PathBuf, Arc<Mutex<LocalStorage>>, SyncService, Uuid) {
-        let db_path = std::env::temp_dir().join(format!("terminalist-{label}-{}.db", Uuid::new_v4()));
+        let db_path = std::env::temp_dir().join(format!("minimalist-{label}-{}.db", Uuid::new_v4()));
         let storage = LocalStorage::new_at(db_path.clone()).await.unwrap();
 
         let backend_uuid = Uuid::new_v4();

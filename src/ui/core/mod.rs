@@ -1,4 +1,4 @@
-//! Core UI functionality for the Terminalist application.
+//! Core UI functionality for the Minimalist application.
 //!
 //! This module contains the fundamental building blocks for the user interface,
 //! including event handling, state management, component abstractions, and task

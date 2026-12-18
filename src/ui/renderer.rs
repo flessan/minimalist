@@ -15,6 +15,19 @@ use ratatui::{
 };
 use std::io;
 
+// Drop runs on partial setup failures, event-loop errors and panic unwinding.
+struct TerminalGuard(bool);
+impl Drop for TerminalGuard {
+    fn drop(&mut self) {
+        let mut out = io::stdout();
+        if self.0 {
+            let _ = execute!(out, DisableMouseCapture);
+        }
+        let _ = execute!(out, LeaveAlternateScreen);
+        let _ = execute!(out, crossterm::cursor::Show);
+        let _ = disable_raw_mode();
+    }
+}
 /// Enhanced async event loop with proper background task support
 pub async fn run_app(
     sync_service: SyncService,
@@ -23,6 +36,7 @@ pub async fn run_app(
 ) -> anyhow::Result<()> {
     // Setup terminal
     enable_raw_mode()?;
+    let _guard = TerminalGuard(config.ui.mouse_enabled);
     let mut stdout = io::stdout();
     execute!(stdout, EnterAlternateScreen)?;
 
@@ -43,20 +57,7 @@ pub async fn run_app(
     // Start initial sync automatically
     app.trigger_initial_sync();
 
-    let result = run_app_loop(&mut terminal, &mut app).await;
-
-    // Restore terminal
-    disable_raw_mode()?;
-    execute!(terminal.backend_mut(), LeaveAlternateScreen)?;
-
-    // Disable mouse capture only if it was enabled
-    if config.ui.mouse_enabled {
-        execute!(terminal.backend_mut(), DisableMouseCapture)?;
-    }
-
-    terminal.show_cursor()?;
-
-    result
+    run_app_loop(&mut terminal, &mut app).await
 }
 
 async fn run_app_loop<B: Backend>(terminal: &mut Terminal<B>, app: &mut AppComponent) -> anyhow::Result<()>

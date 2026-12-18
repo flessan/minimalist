@@ -1,4 +1,4 @@
-use terminalist::ui::core::actions::Action;
+use minimalist::ui::core::actions::Action;
 
 #[test]
 fn test_action_enum_exists() {

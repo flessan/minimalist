@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, "arena/**" ]
   pull_request:
     branches: [ main, master ]
 
@@ -15,7 +15,7 @@ jobs:
     name: Format and Lint
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@v4
 
     - name: Install Rust
       uses: dtolnay/rust-toolchain@stable
@@ -42,7 +42,7 @@ jobs:
         os: [ubuntu-latest, macos-latest, windows-latest]
         rust: [stable, beta]
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@v4
 
     - name: Install Rust
       uses: dtolnay/rust-toolchain@stable
@@ -58,7 +58,7 @@ jobs:
       run: cargo test --verbose
 
     - name: Build release
-      run: cargo build --release --verbose
+      run: cargo build --release --locked --verbose
 
     - name: Smoke test (no token) --help and --version
       run: |
@@ -70,7 +70,7 @@ jobs:
     name: MSRV 1.94 Build
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@v4
     - name: Install Rust (MSRV)
       uses: dtolnay/rust-toolchain@stable
       with:
@@ -88,9 +88,26 @@ jobs:
     name: Security Audit
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v7
+    - uses: actions/checkout@v4
     - uses: dtolnay/rust-toolchain@stable
     # --locked pins cargo-audit's own lockfile: unlocked installs pull deps
     # that may require a newer rustc than the toolchain
     - run: cargo install cargo-audit --locked
     - run: cargo audit
+
+  arch:
+    name: Arch Linux package
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    steps:
+      - run: pacman -Syu --noconfirm --needed git rust ca-certificates
+      - uses: actions/checkout@v4
+      - name: Build and install as a native package
+        run: |
+          useradd -m builder
+          chown -R builder .
+          cd packaging/arch
+          su builder -c 'makepkg --cleanbuild'
+          pacman -U --noconfirm ./*.pkg.tar.zst
+          /usr/bin/minimalist --version
+          pacman -R --noconfirm minimalist

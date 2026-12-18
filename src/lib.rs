@@ -1,4 +1,4 @@
-//! Terminalist - A Terminal User Interface (TUI) for Todoist
+//! Minimalist - A Terminal User Interface (TUI) for Todoist
 //!
 //! This library provides a complete terminal-based interface for managing
 //! Todoist tasks, projects, and labels. It includes synchronization with

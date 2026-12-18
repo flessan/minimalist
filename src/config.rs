@@ -1,4 +1,4 @@
-//! Configuration management for Terminalist
+//! Configuration management for Minimalist
 //!
 //! This module handles loading, parsing, and validation of configuration files.
 
@@ -69,8 +69,6 @@ pub struct DisplayConfig {
     pub show_durations: bool,
     /// Show task labels
     pub show_labels: bool,
-    /// Show project colors
-    pub show_project_colors: bool,
 }
 
 /// Logging configuration
@@ -108,7 +106,6 @@ impl Default for DisplayConfig {
             show_descriptions: true,
             show_durations: true,
             show_labels: true,
-            show_project_colors: false,
         }
     }
 }
@@ -159,14 +156,14 @@ impl Config {
     /// Find configuration file in order of precedence
     fn find_config_file() -> Result<Option<PathBuf>> {
         // 1. Check current directory
-        let current_dir_config = PathBuf::from("terminalist.toml");
+        let current_dir_config = PathBuf::from("minimalist.toml");
         if current_dir_config.exists() {
             return Ok(Some(current_dir_config));
         }
 
         // 2. Check XDG config directory
         if let Some(config_dir) = dirs::config_dir() {
-            let xdg_config = config_dir.join("terminalist").join("config.toml");
+            let xdg_config = config_dir.join("minimalist").join("config.toml");
             if xdg_config.exists() {
                 return Ok(Some(xdg_config));
             }
@@ -199,15 +196,19 @@ impl Config {
             anyhow::bail!("auto_sync_interval_minutes cannot exceed 1440 (24 hours)");
         }
 
-        // Validate date/time formats
-        if let Err(e) = chrono::NaiveDate::parse_from_str("2025-01-01", &self.display.date_format) {
-            anyhow::bail!("Invalid date_format '{}': {}", self.display.date_format, e);
+        // Exercise the actual formatter: parsing a fixed ISO sample rejects valid custom layouts.
+        use std::fmt::Write;
+        let now = chrono::Local::now().naive_local();
+        for (name, sample) in [
+            ("date_format", now.date().format(&self.display.date_format)),
+            ("time_format", now.time().format(&self.display.time_format)),
+        ] {
+            let mut output = String::new();
+            anyhow::ensure!(
+                write!(output, "{sample}").is_ok() && !output.trim().is_empty(),
+                "Invalid {name}"
+            );
         }
-
-        if let Err(e) = chrono::NaiveTime::parse_from_str("12:00", &self.display.time_format) {
-            anyhow::bail!("Invalid time_format '{}': {}", self.display.time_format, e);
-        }
-
         Ok(())
     }
 
@@ -218,7 +219,7 @@ impl Config {
 
         // Add header comment
         let header = format!(
-            "# Terminalist Configuration File\n# Generated on {}\n\n",
+            "# Minimalist Configuration File\n# Generated on {}\n\n",
             chrono::Local::now().format(datetime::TODOIST_DATE_FORMAT)
         );
 
@@ -241,7 +242,7 @@ impl Config {
     pub fn get_xdg_config_dir() -> Result<PathBuf> {
         dirs::config_dir()
             .ok_or_else(|| anyhow::anyhow!("Could not determine config directory"))
-            .map(|dir| dir.join("terminalist"))
+            .map(|dir| dir.join("minimalist"))
     }
 
     /// Get the default config file path

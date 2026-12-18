@@ -1,4 +1,4 @@
-//! Synchronization service module for the terminalist application.
+//! Synchronization service module for the minimalist application.
 //!
 //! This module provides the [`SyncService`] struct which handles data synchronization
 //! between remote task management backends and local storage. It manages tasks, projects,
@@ -45,9 +45,9 @@ use crate::storage::LocalStorage;
 ///
 /// # Example
 /// ```rust,no_run
-/// use terminalist::sync::SyncService;
-/// use terminalist::backend_registry::BackendRegistry;
-/// use terminalist::storage::LocalStorage;
+/// use minimalist::sync::SyncService;
+/// use minimalist::backend_registry::BackendRegistry;
+/// use minimalist::storage::LocalStorage;
 /// use std::sync::Arc;
 /// use tokio::sync::Mutex;
 ///
@@ -137,7 +137,9 @@ impl SyncService {
         debug_mode: bool,
     ) -> Result<Self> {
         // Verify backend exists
-        backend_registry.get_backend(&backend_uuid).await?;
+        if !debug_mode {
+            backend_registry.get_backend(&backend_uuid).await?;
+        }
 
         let storage = backend_registry.storage();
 
@@ -152,6 +154,10 @@ impl SyncService {
 
     /// Helper to get the current backend instance from the registry.
     async fn get_backend(&self) -> Result<Arc<Box<dyn crate::backend::Backend>>> {
+        anyhow::ensure!(
+            !self.debug_mode,
+            "Offline (--debug): restart without --debug for remote operations"
+        );
         self.backend_registry.get_backend(&self.backend_uuid).await
     }
 
@@ -206,7 +212,7 @@ impl SyncService {
         info!("🔄 Starting sync process...");
 
         // One backend, four requests in flight at once. Each arm below keeps its own error
-        // handling, sections included: it degrades to an empty Vec instead of failing the sync.
+        // handling, sections included: never apply an incomplete snapshot.
         let backend = self.get_backend().await?;
         let (projects, tasks, labels, sections) = tokio::join!(
             backend.fetch_projects(),
@@ -261,9 +267,9 @@ impl SyncService {
             }
             Err(e) => {
                 error!("❌ Failed to fetch sections: {e}");
-                info!("⚠️  Skipping sections sync due to backend compatibility issue");
-                // For now, skip sections sync and continue with other data
-                Vec::new()
+                return Ok(SyncStatus::Error {
+                    message: format!("Failed to fetch sections: {e}"),
+                });
             }
         };
 

@@ -2,8 +2,8 @@
 //! into a date. The rest of an Operation is data the type system carries for us.
 
 use chrono::{Datelike, NaiveDate, Weekday};
-use terminalist::ui::core::operations::Due;
-use terminalist::utils::datetime;
+use minimalist::ui::core::operations::Due;
+use minimalist::utils::datetime;
 
 fn parse(due: Due) -> NaiveDate {
     NaiveDate::parse_from_str(&due.date(), "%Y-%m-%d").unwrap_or_else(|e| panic!("{due:?} gave {:?}: {e}", due.date()))

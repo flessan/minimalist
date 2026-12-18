@@ -1,7 +1,7 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use terminalist::entities::project;
-use terminalist::ui::components::DialogComponent;
-use terminalist::ui::core::{
+use minimalist::entities::project;
+use minimalist::ui::components::DialogComponent;
+use minimalist::ui::core::{
     actions::{Action, DialogType},
     Component,
 };

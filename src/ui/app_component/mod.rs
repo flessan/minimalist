@@ -207,6 +207,13 @@ impl AppComponent {
 
     /// Hands an operation to the background task manager.
     fn spawn(&mut self, operation: Operation) {
+        if self.sync_service.is_debug_mode() {
+            self.toast = Some(Toast::error(
+                "Offline: restart without --debug to make changes",
+                &self.config.theme,
+            ));
+            return;
+        }
         info!("Background: Spawning task operation '{}'", operation.describe());
         // Deleting the project being viewed would leave the sidebar pointing at nothing.
         let on_success = matches!(operation, Operation::DeleteProject(_))

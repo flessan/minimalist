@@ -1,8 +1,8 @@
 //! Layout maths for the corner toast. The rendering itself is eyeballed, but the box
 //! has to stay inside its area at every terminal size, so that part gets a check.
 
+use minimalist::ui::components::toast;
 use ratatui::layout::Rect;
-use terminalist::ui::components::toast;
 
 /// The toast must always land inside its area, borders included, whatever the
 /// terminal size or message length.

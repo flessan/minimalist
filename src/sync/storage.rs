@@ -60,10 +60,7 @@ impl SyncService {
             .exec(&transaction)
             .await
             .context("Failed to drop tasks missing from the snapshot")?;
-        // An empty section list is ambiguous: `sync` turns a failed section fetch into an
-        // empty slice and carries on, so treat it as "nothing to reconcile". Every other
-        // fetch aborts the sync on failure, where empty honestly means empty.
-        if !sections.is_empty() {
+        {
             section::Entity::delete_many()
                 .filter(section::Column::BackendUuid.eq(self.backend_uuid))
                 .filter(section::Column::RemoteId.is_not_in(sections.iter().map(|s| s.remote_id.as_str())))
@@ -499,7 +496,7 @@ mod tests {
 
     /// A sync service over a throwaway database file, with its backend row already present.
     async fn test_service(label: &str) -> (PathBuf, Arc<Mutex<LocalStorage>>, SyncService) {
-        let db_path = std::env::temp_dir().join(format!("terminalist-{label}-{}.db", Uuid::new_v4()));
+        let db_path = std::env::temp_dir().join(format!("minimalist-{label}-{}.db", Uuid::new_v4()));
         let storage = LocalStorage::new_at(db_path.clone()).await.unwrap();
         let backend_uuid = Uuid::new_v4();
 
@@ -688,10 +685,9 @@ mod tests {
         teardown(db_path, storage).await;
     }
 
-    /// `sync` turns a failed section fetch into an empty slice, so an empty section list
-    /// cannot be read as "the remote has no sections".
+    // Only successful snapshots reach storage.
     #[tokio::test]
-    async fn empty_section_list_leaves_cached_sections_alone() {
+    async fn successful_empty_section_list_removes_cached_sections() {
         let (db_path, storage, service) = test_service("empty-sections").await;
 
         let section = BackendSection {
@@ -712,7 +708,7 @@ mod tests {
                 .unwrap();
 
             let sections = SectionRepository::get_all(&storage.conn).await.unwrap();
-            assert_eq!(sections.len(), 1);
+            assert!(sections.is_empty());
         }
 
         teardown(db_path, storage).await;

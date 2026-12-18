@@ -1,4 +1,4 @@
-//! Sidebar navigation component for the Terminalist application.
+//! Sidebar navigation component for the Minimalist application.
 //!
 //! This component provides the main navigation interface, allowing users to switch
 //! between different views (Today, Tomorrow, Upcoming) and browse projects and labels.
@@ -383,7 +383,9 @@ impl Component for SidebarComponent {
                 }
                 Action::None
             }
-            KeyCode::Char('J') | KeyCode::Down if key.modifiers.contains(KeyModifiers::SHIFT) => {
+            KeyCode::Char('J') | KeyCode::Down
+                if key.code == KeyCode::Char('J') || key.modifiers.contains(KeyModifiers::SHIFT) =>
+            {
                 // Move to next selectable item, skipping non-selectable items (folders)
                 let current_index = self.list_state.selected().unwrap_or(0);
 
@@ -401,7 +403,9 @@ impl Component for SidebarComponent {
                 }
                 Action::None
             }
-            KeyCode::Char('K') | KeyCode::Up if key.modifiers.contains(KeyModifiers::SHIFT) => {
+            KeyCode::Char('K') | KeyCode::Up
+                if key.code == KeyCode::Char('K') || key.modifiers.contains(KeyModifiers::SHIFT) =>
+            {
                 // Move to previous selectable item, skipping non-selectable items (folders)
                 let current_index = self.list_state.selected().unwrap_or(0);
 

@@ -1,7 +1,7 @@
-use terminalist::entities::{project, section, task};
-use terminalist::ui::components::task_list_item_component::TaskListItemType;
-use terminalist::ui::components::TaskListComponent;
-use terminalist::ui::core::SidebarSelection;
+use minimalist::entities::{project, section, task};
+use minimalist::ui::components::task_list_item_component::TaskListItemType;
+use minimalist::ui::components::TaskListComponent;
+use minimalist::ui::core::SidebarSelection;
 use uuid::Uuid;
 
 #[test]
