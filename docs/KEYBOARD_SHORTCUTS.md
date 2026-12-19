@@ -7,7 +7,7 @@ This document lists all available keyboard shortcuts and TUI controls.
 - **Tab / Shift+Tab** or **Left / Right** Cycle visible panels outside dialogs
 - **Alt+H/J/K/L** or **Alt+Arrow keys** Move focus to the adjacent tiled pane; a direction without a neighbor does nothing
 - **v** Toggle full details; Esc returns to the list
-- **m** or **right click** Open the contextual action menu. Choose with arrows and Enter or click a row.
+- **M** or **right click** Open the contextual task action menu. Choose with arrows and Enter, or click a row.
 - **Click** a footer action to invoke it; click `Tab panels` to cycle pane focus; click a search result to reveal its project and task.
 
 - **`j/k`** or **`↓/↑`** Move in focused panel or scroll details
@@ -47,7 +47,7 @@ This document lists all available keyboard shortcuts and TUI controls.
 - **`/`** Open task search dialog (search across all tasks)
 - **`r`** Force sync with Todoist (online only)
 - **`G L`** Open the log dialog
-- **`,`** Account menu. See [application shortcuts](ACCOUNT.md) for settings, reports and integrations.
+- **`m`** Open the Account / application menu. Navigate with `j/k` or arrows, activate with Enter, and close with Esc. Existing preference files using `,` remain supported. See [application shortcuts](ACCOUNT.md).
 - **`?`** or **`h`** Toggle help panel
 - **`q`** Quit the application
 - **`Esc`** Close the dialog on screen. With no dialog open, quit the application.
