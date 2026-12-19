@@ -122,7 +122,7 @@ Setelah tersimpan, konfirmasi menampilkan tujuan dan task baru dipilih. Jika kam
 
 | Tombol | Fungsi |
 |---|---|
-| `j/k`, ↓/↑ | Navigasi task / sidebar, atau scroll detail |\n| `Home`, `End` | Lompat ke task pertama / terakhir |\n| `PageUp`, `PageDown` | Pindah satu halaman pada daftar task atau detail |\n| `Alt+H/J/K/L`, `Alt+Arrow` | Pindah focus antar-panel mengikuti arah panel |
+| `j/k`, ↓/↑ | Navigasi task / sidebar, atau scroll detail |\n| `Home`, `End` | Lompat ke item pertama / terakhir di sidebar atau task list |\n| `PageUp`, `PageDown` | Pindah satu halaman pada sidebar/task list atau detail |\n| `Alt+H/J/K/L`, `Alt+Arrow` | Pindah focus antar-panel mengikuti arah panel |
 | `m`, `v` | Menu aksi, buka/tutup detail penuh |
 | `J/K`, Shift+↓/↑ | Pilih tampilan, label, atau project |
 | `H/L`, `b` | Lipat/buka cabang project, sembunyikan/tampilkan sidebar |
