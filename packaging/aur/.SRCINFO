@@ -6,7 +6,6 @@ pkgbase = minimalist
 	arch = x86_64
 	arch = aarch64
 	license = MIT
-	checkdepends = 
 	makedepends = git
 	makedepends = rust>=1.94
 	depends = bash
