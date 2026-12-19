@@ -178,7 +178,6 @@ fn upcoming_promotes_child_to_its_own_date() {
 
 #[test]
 fn label_badge_obeys_display_switch() {
-    use minimalist::ui::core::Component;
     use ratatui::{backend::TestBackend, Terminal};
     let task = task_model(Uuid::new_v4(), None, "Research");
     let label = minimalist::entities::label::Model {
@@ -215,7 +214,13 @@ fn task_list_supports_home_end_and_page_navigation() {
         .map(|index| task_model(project_uuid, None, &format!("task {index}")))
         .collect();
     let mut list = TaskListComponent::new();
-    list.update_data(tasks, vec![], vec![project_model(project_uuid)], vec![], SidebarSelection::Project(project_uuid));
+    list.update_data(
+        tasks,
+        vec![],
+        vec![project_model(project_uuid)],
+        vec![],
+        SidebarSelection::Project(project_uuid),
+    );
 
     let press = |code| KeyEvent::new(code, KeyModifiers::NONE);
 
