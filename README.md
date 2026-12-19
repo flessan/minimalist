@@ -127,7 +127,7 @@ Setelah tersimpan, konfirmasi menampilkan tujuan dan task baru dipilih. Jika kam
 | `PageUp`, `PageDown` | Pindah satu halaman pada sidebar/task list atau detail |
 | `Alt+H/J/K/L`, `Alt+Arrow` | Pindah focus antar-panel mengikuti arah panel |
 | `Ctrl+U`, `Ctrl+D` | Navigasi task setengah halaman ke atas / bawah |
-| `m`, `M`, `v` | `m` buka menu Account/aplikasi; `M` buka aksi task; `v` buka/tutup detail |
+| `m`, `M`, `v` | `m` buka menu Account/aplikasi; `M` buka aksi kontekstual panel aktif; `v` buka/tutup detail |
 | `J/K`, Shift+↓/↑ | Pilih tampilan, label, atau project |
 | `H/L`, `b` | Lipat/buka cabang project, sembunyikan/tampilkan sidebar |
 | `a` / `n` | Buat task pada konteks saat ini |
