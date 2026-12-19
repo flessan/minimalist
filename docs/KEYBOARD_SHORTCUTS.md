@@ -5,11 +5,14 @@ This document lists all available keyboard shortcuts and TUI controls.
 ## Navigation
 
 - **Tab / Shift+Tab** or **Left / Right** Cycle visible panels outside dialogs
+- **Alt+H/J/K/L** or **Alt+Arrow keys** Move focus directionally between tiled panels; in narrow layouts this cycles the visible panels
 - **v** Toggle full details; Esc returns to the list
 - **m** or **right click** Open the contextual action menu. Choose with arrows and Enter or click a row.
 - **Click** a footer action to invoke it; click a search result to reveal its project and task.
 
 - **`j/k`** or **`↓/↑`** Move in focused panel or scroll details
+- **Home / End** Jump to the first or last task in the focused task list
+- **PageUp / PageDown** Move by one task-list page, or scroll the details panel by a page
 - **`J/K`** Navigate between sidebar entries (down/up)
 - **`H`** Collapse the folder under the sidebar cursor
 - **`L`** Expand the folder under the sidebar cursor
