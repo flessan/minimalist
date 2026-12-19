@@ -137,9 +137,9 @@ fn selected_task_content_uses_the_focus_accent() {
         .buffer()
         .content()
         .iter()
-        .find(|cell| cell.symbol() == "t")
-        .expect("task title should be rendered");
-    assert_eq!(selected_character.fg, theme.accent);
+        .find(|cell| cell.symbol() == "t" && cell.fg == theme.accent)
+        .expect("selected task title should use the focus accent");
+    assert!(selected_character.modifier.contains(ratatui::style::Modifier::BOLD));
 }
 
 fn rendered_task_contents(component: &TaskListComponent) -> Vec<String> {
