@@ -32,7 +32,7 @@ Gunakan checkout fork ini, **bukan** paket AUR upstream. Jalankan `makepkg` seba
 
 ```sh
 sudo pacman -Syu --needed base-devel git rust
-git clone -b arena/e188e2f6-minimalist https://github.com/flessan/minimalist.git
+git clone https://github.com/flessan/minimalist.git
 cd minimalist
 (cd packaging/arch && makepkg -Csi)
 minimalist --version
@@ -114,7 +114,7 @@ Cache ada di `${XDG_DATA_HOME:-~/.local/share}/minimalist/minimalist.db` (mode `
 
 Setelah tersimpan, konfirmasi menampilkan tujuan dan task baru dipilih. Jika kamu mengubah tanggal atau project sehingga keluar dari filter asal, tampilan mengikuti tujuan baru, kecuali jika kamu sudah pindah tampilan saat request berlangsung. Jangan mengulang submit jika muncul pesan bahwa task tersimpan di server tetapi cache gagal diperbarui; gunakan sync dahulu.
 
-**Workspace** — `master-stack` menaruh navigasi di kiri, dengan daftar task di atas detail. Tekan `z` untuk berganti antara `master-stack`, `single`, `auto`, dan `columns`. Tab / Shift+Tab atau ← / → memindahkan fokus. Di bawah 60 kolom hanya panel aktif yang terlihat. Seret tepi kanan navigasi atau tepi dalam Details untuk mengubah ukuran. `S` menyimpan layout ke `preferences.json` atau ke `workspace.toml` jika masih dalam mode TOML. Tidak ada perubahan otomatis pada konfigurasi Hyprland.
+**Workspace** — `master-stack` menaruh navigasi di kiri, dengan daftar task di atas detail. Tekan `z` untuk berganti antara `master-stack`, `single`, `auto`, dan `columns`. Tab / Shift+Tab atau ← / → memindahkan fokus; `Alt+H/J/K/L` atau `Alt+Arrow` memindahkan fokus mengikuti arah panel seperti tiling window manager. Di bawah 60 kolom hanya panel aktif yang terlihat. Seret divider dengan mouse atau gunakan `+` / `-` untuk mengubah ukuran. `S` menyimpan layout ke `preferences.json` atau ke `workspace.toml` jika masih dalam mode TOML. Tidak ada perubahan otomatis pada konfigurasi Hyprland.
 
 **Tema lama** — jika sebelumnya memakai `--generate-config`, tambahkan `theme_preset = "graphite"` di dalam bagian `[ui]` yang sudah ada. Tidak perlu menghapus `[theme]`. Ubah ke `"custom"` untuk memakai kembali warna sendiri atau `"ansi"` untuk terminal terbatas. Gunakan `icon_mode = "plain"` jika simbol tidak terbaca.
 
@@ -122,7 +122,7 @@ Setelah tersimpan, konfirmasi menampilkan tujuan dan task baru dipilih. Jika kam
 
 | Tombol | Fungsi |
 |---|---|
-| `j/k`, ↓/↑ | Navigasi panel aktif / scroll detail |
+| `j/k`, ↓/↑ | Navigasi task / sidebar, atau scroll detail |\n| `Home`, `End` | Lompat ke task pertama / terakhir |\n| `PageUp`, `PageDown` | Pindah satu halaman pada daftar task atau detail |\n| `Alt+H/J/K/L`, `Alt+Arrow` | Pindah focus antar-panel mengikuti arah panel |
 | `m`, `v` | Menu aksi, buka/tutup detail penuh |
 | `J/K`, Shift+↓/↑ | Pilih tampilan, label, atau project |
 | `H/L`, `b` | Lipat/buka cabang project, sembunyikan/tampilkan sidebar |
@@ -133,7 +133,7 @@ Setelah tersimpan, konfirmasi menampilkan tujuan dan task baru dipilih. Jika kam
 | `+`, `-`, `0`, `S` | Perbesar/perkecil split, reset, simpan workspace |
 | `p`, `t`, `T`, `w`, `W` | Ubah prioritas, jatuh tempo hari ini, besok, Senin, Sabtu |
 | `A`, `E`, `D` | Buat project, edit/hapus project atau label terpilih |
-| Tab / Shift+Tab | Pilih project berikut/sebelumnya di dialog task atau parent saat membuat project |
+| Tab / Shift+Tab | Pindah panel; di dialog memilih project berikut/sebelumnya atau parent project |
 | Enter / Esc di dialog | Simpan/konfirmasi atau tutup |
 | `/`, `r`, `G L` | Cari di cache, sinkronkan, lihat log |
 | `?` / `h`, `q` | Bantuan, keluar |
