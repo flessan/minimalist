@@ -213,7 +213,7 @@ impl AppComponent {
                 self.workspace.cycle(false);
                 Action::None
             }
-            Key::Char('m') => {
+            Key::Char('M') => {
                 self.workspace.menu_at = None;
                 self.workspace.menu = Some(0);
                 Action::None
@@ -456,7 +456,10 @@ impl AppComponent {
                 if c == '\t' {
                     return self.key(KeyEvent::new(Key::Tab, KeyModifiers::NONE));
                 }
-                return self.key(KeyEvent::new(Key::Char(c), KeyModifiers::NONE));
+                return self.key(KeyEvent::new(
+                    Key::Char(self.config.keybindings.key(c)),
+                    KeyModifiers::NONE,
+                ));
             }
         }
         if right {
@@ -826,7 +829,7 @@ impl AppComponent {
                         ('e', "Edit"),
                         ('d', "Delete"),
                         ('p', "Priority"),
-                        ('m', "Actions"),
+                        ('M', "Actions"),
                     ]);
                 }
                 if self.undo.is_some() {
