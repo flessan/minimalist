@@ -333,9 +333,7 @@ impl AppComponent {
         {
             return self.task_list.handle_key_events(key);
         }
-        if !key.modifiers.contains(KeyModifiers::CONTROL)
-            && !key.modifiers.contains(KeyModifiers::ALT)
-        {
+        if !key.modifiers.contains(KeyModifiers::CONTROL) && !key.modifiers.contains(KeyModifiers::ALT) {
             if let Key::Char(c) = key.code {
                 let Some(mapped) = self.config.keybindings.resolve(c) else {
                     return Action::None;
@@ -823,7 +821,13 @@ impl AppComponent {
             Pane::Tasks => {
                 let mut actions = vec![('a', "New")];
                 if has_task {
-                    actions.extend([('x', "Done"), ('e', "Edit"), ('d', "Delete"), ('p', "Priority"), ('m', "Actions")]);
+                    actions.extend([
+                        ('x', "Done"),
+                        ('e', "Edit"),
+                        ('d', "Delete"),
+                        ('p', "Priority"),
+                        ('m', "Actions"),
+                    ]);
                 }
                 if self.undo.is_some() {
                     actions.push(('u', "Undo"));
