@@ -44,7 +44,7 @@ pub struct Preferences {
     pub support: String,
 }
 pub const COMMANDS: [(&str, &str); 9] = [
-    ("Menu", ","),
+    ("Menu", "m"),
     ("Profile", "O P"),
     ("Settings", "O S"),
     ("Workspaces", "O W"),

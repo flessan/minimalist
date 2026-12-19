@@ -269,7 +269,7 @@ impl AppComponent {
         let theme = &self.config.theme;
         let style = Style::default().fg(theme.text).bg(theme.background);
         let selected = style.bg(theme.selection_bg).add_modifier(Modifier::BOLD);
-        let header = format!(" {} ▾ ", self.identity());
+        let header = format!(" [m] {} ▾ ", self.identity());
         let w = (header.chars().count() as u16).min(area.width / 2).min(30);
         let anchor = Rect::new(area.right() - w, area.y, w, 1);
         self.center.header = anchor;

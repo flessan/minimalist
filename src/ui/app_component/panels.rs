@@ -2,7 +2,8 @@
 use super::*;
 use crossterm::event::{KeyCode as Key, KeyModifiers, MouseButton, MouseEvent, MouseEventKind as Mouse};
 use ratatui::{
-    style::Style,
+    style::{Modifier, Style},
+    text::{Line, Span},
     widgets::{Block, Clear, Paragraph, Wrap},
 };
 
@@ -64,6 +65,14 @@ impl Workspace {
             self.offset.saturating_add(1)
         };
     }
+    fn scroll_page(&mut self, up: bool) {
+        let page = self.preview.height.saturating_sub(3).max(1);
+        self.offset = if up {
+            self.offset.saturating_sub(page)
+        } else {
+            self.offset.saturating_add(page)
+        };
+    }
     fn choices(&self) -> &'static [(char, &'static str)] {
         if self.focus == Pane::Sidebar {
             &[('a', "New task"), ('A', "New project"), ('E', "Rename"), ('D', "Delete")]
@@ -96,6 +105,40 @@ impl AppComponent {
         } else {
             ui.inspector_percent = 0;
             ui.preview_width = ws.preview.width.saturating_add_signed(delta).clamp(20, 100);
+        }
+    }
+    /// Move focus to the geometrically adjacent pane, like a tiling window manager.
+    /// Tab / Shift+Tab remain the predictable way to cycle through every visible pane.
+    fn focus_direction(&mut self, direction: Key) {
+        let backwards = matches!(direction, Key::Left | Key::Up | Key::Char('h' | 'k' | 'H' | 'K'));
+        if self.workspace.single {
+            self.workspace.cycle(backwards);
+            return;
+        }
+
+        let stacked = self.config.ui.layout == "master-stack";
+        let current = self.workspace.focus;
+        let target = match (current, direction) {
+            (Pane::Sidebar, Key::Right | Key::Char('l' | 'L')) => Some(Pane::Tasks),
+            (Pane::Tasks, Key::Left | Key::Char('h' | 'H')) => Some(Pane::Sidebar),
+            (Pane::Tasks, Key::Right | Key::Char('l' | 'L')) if !stacked => Some(Pane::Preview),
+            (Pane::Preview, Key::Left | Key::Char('h' | 'H')) if !stacked => Some(Pane::Tasks),
+            (Pane::Tasks, Key::Down | Key::Char('j' | 'J')) if stacked => Some(Pane::Preview),
+            (Pane::Preview, Key::Up | Key::Char('k' | 'K')) if stacked => Some(Pane::Tasks),
+            (Pane::Preview, Key::Left | Key::Char('h' | 'H')) if stacked => Some(Pane::Sidebar),
+            _ => None,
+        };
+
+        let Some(target) = target else {
+            return;
+        };
+        let visible = match target {
+            Pane::Sidebar => !self.workspace.sidebar.is_empty(),
+            Pane::Tasks => !self.workspace.tasks.is_empty(),
+            Pane::Preview => !self.workspace.preview.is_empty(),
+        };
+        if visible {
+            self.workspace.focus = target;
         }
     }
     fn command(&mut self, code: Key) -> Action {
@@ -170,7 +213,7 @@ impl AppComponent {
                 self.workspace.cycle(false);
                 Action::None
             }
-            Key::Char('m') => {
+            Key::Char('M') => {
                 self.workspace.menu_at = None;
                 self.workspace.menu = Some(0);
                 Action::None
@@ -261,6 +304,19 @@ impl AppComponent {
             }
             return Action::None;
         }
+        if key.modifiers.contains(KeyModifiers::ALT) {
+            let direction = match key.code {
+                Key::Left | Key::Char('h' | 'H') => Some(Key::Left),
+                Key::Right | Key::Char('l' | 'L') => Some(Key::Right),
+                Key::Up | Key::Char('k' | 'K') => Some(Key::Up),
+                Key::Down | Key::Char('j' | 'J') => Some(Key::Down),
+                _ => None,
+            };
+            if let Some(direction) = direction {
+                self.focus_direction(direction);
+                return Action::None;
+            }
+        }
         if matches!(key.code, Key::Tab | Key::BackTab | Key::Left | Key::Right) {
             self.workspace
                 .cycle(matches!(key.code, Key::BackTab | Key::Left) || key.modifiers.contains(KeyModifiers::SHIFT));
@@ -269,27 +325,20 @@ impl AppComponent {
         if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == Key::Char('c') {
             return Action::Quit;
         }
-        if let Key::Char(c) = key.code {
-            let Some(mapped) = self.config.keybindings.resolve(c) else {
-                return Action::None;
-            };
-            key.code = Key::Char(mapped);
-        }
-        if self.config.ui.layout == "master-stack"
-            && !self.workspace.single
-            && !self.workspace.detail
-            && !self.workspace.preview.is_empty()
+        // These are task-list navigation chords, not configurable single-key actions.
+        // Dispatch before canonical key remapping so Ctrl+U/Ctrl+D retain their modifiers.
+        if self.workspace.focus == Pane::Tasks
+            && key.modifiers.contains(KeyModifiers::CONTROL)
+            && matches!(key.code, Key::Char('u' | 'd'))
         {
-            match (key.modifiers.contains(KeyModifiers::ALT), key.code) {
-                (true, Key::Down) => {
-                    self.workspace.focus = Pane::Preview;
+            return self.task_list.handle_key_events(key);
+        }
+        if !key.modifiers.contains(KeyModifiers::CONTROL) && !key.modifiers.contains(KeyModifiers::ALT) {
+            if let Key::Char(c) = key.code {
+                let Some(mapped) = self.config.keybindings.resolve(c) else {
                     return Action::None;
-                }
-                (true, Key::Up) => {
-                    self.workspace.focus = Pane::Tasks;
-                    return Action::None;
-                }
-                _ => {}
+                };
+                key.code = Key::Char(mapped);
             }
         }
         let direction = match key.code {
@@ -306,19 +355,19 @@ impl AppComponent {
                 key.code = Key::Char(if up { 'K' } else { 'J' });
             }
         }
-        if self.workspace.focus == Pane::Preview
-            && !self.config.ui.show_tasks
-            && matches!(key.code, Key::PageUp | Key::PageDown)
-        {
-            return self.command(if key.code == Key::PageUp { Key::Up } else { Key::Down });
+        if self.workspace.focus == Pane::Preview && matches!(key.code, Key::PageUp | Key::PageDown) {
+            self.workspace.scroll_page(key.code == Key::PageUp);
+            return Action::None;
         }
         if self.workspace.focus == Pane::Sidebar && key.code == Key::Enter {
             self.workspace.focus = Pane::Tasks;
             return Action::None;
         }
-        let action = self.sidebar.handle_key_events(key);
-        if !matches!(action, Action::None) {
-            return action;
+        if self.workspace.focus == Pane::Sidebar {
+            let action = self.sidebar.handle_key_events(key);
+            if !matches!(action, Action::None) {
+                return action;
+            }
         }
         self.command(key.code)
     }
@@ -404,7 +453,13 @@ impl AppComponent {
         }
         if click {
             if let Some(&(_, c)) = self.workspace.footer.iter().find(|(r, _)| r.contains(point)) {
-                return self.command(Key::Char(c));
+                if c == '\t' {
+                    return self.key(KeyEvent::new(Key::Tab, KeyModifiers::NONE));
+                }
+                return self.key(KeyEvent::new(
+                    Key::Char(self.config.keybindings.key(c)),
+                    KeyModifiers::NONE,
+                ));
             }
         }
         if right {
@@ -688,11 +743,12 @@ impl AppComponent {
                 ("Todoist", theme.info)
             };
             f.render_widget(
-                Paragraph::new(format!(
-                    " {label}  |  {}  ·  {} tasks",
-                    self.view_name(),
-                    self.state.tasks.len()
-                ))
+                {
+                    let (position, total) = self.task_list.selection_stats();
+                    let progress =
+                        position.map_or_else(|| format!("{total} tasks"), |current| format!("{current}/{total}"));
+                    Paragraph::new(format!(" {label}  |  {}  ·  {progress}", self.view_name()))
+                }
                 .style(Style::default().fg(color).bg(theme.selection_bg)),
                 bar,
             );
@@ -732,6 +788,7 @@ impl AppComponent {
         if row.is_empty() {
             return;
         }
+
         let hint = match &self.dialog.dialog_type {
             Some(DialogType::TaskCreation { .. }) => "Tab project   PgUp/PgDn date   Enter save   Esc cancel",
             Some(DialogType::TaskEdit { .. } | DialogType::ProjectCreation) => "Tab selector   Enter save   Esc cancel",
@@ -744,50 +801,98 @@ impl AppComponent {
             None => "",
         };
         if !hint.is_empty() {
-            f.render_widget(Paragraph::new(hint), row);
+            f.render_widget(
+                Paragraph::new(hint).style(Style::default().fg(self.config.theme.text_muted)),
+                row,
+            );
             return;
         }
-        let entries: &[(char, &str)] = if self.workspace.focus == Pane::Sidebar {
-            &[
+
+        let has_task = self.task_list.get_selected_task().is_some();
+        let entries: Vec<(char, &str)> = match self.workspace.focus {
+            Pane::Sidebar => vec![
+                ('J', "Next"),
+                ('K', "Previous"),
+                ('a', "Add task"),
                 ('A', "Project"),
-                ('E', "Edit"),
-                ('m', "Menu"),
+                ('E', "Rename"),
+                ('D', "Delete"),
+                ('M', "Actions"),
                 ('b', "Hide"),
-                ('/', "Search"),
+                ('/', "Find"),
                 ('?', "Help"),
-            ]
-        } else {
-            &[
-                ('a', "Add"),
-                ('x', "Done"),
-                ('u', "Undo"),
-                ('e', "Edit"),
-                ('m', "Menu"),
-                ('v', "Detail"),
-                ('/', "Search"),
-                ('?', "Help"),
-                ('q', "Quit"),
-            ]
+            ],
+            Pane::Tasks => {
+                let mut actions = vec![('a', "New")];
+                if has_task {
+                    actions.extend([
+                        ('x', "Done"),
+                        ('e', "Edit"),
+                        ('d', "Delete"),
+                        ('p', "Priority"),
+                        ('M', "Actions"),
+                    ]);
+                }
+                if self.undo.is_some() {
+                    actions.push(('u', "Undo"));
+                }
+                actions.extend([('/', "Find"), ('?', "Help"), ('q', "Quit")]);
+                actions
+            }
+            Pane::Preview => {
+                let mut actions = Vec::new();
+                if has_task {
+                    actions.extend([('x', "Done"), ('e', "Edit"), ('d', "Delete"), ('p', "Priority")]);
+                }
+                actions.extend([('v', "List"), ('m', "Actions"), ('/', "Find"), ('?', "Help"), ('q', "Quit")]);
+                actions
+            }
         };
+
+        let theme = &self.config.theme;
         let mut x = row.x;
-        for &(key, name) in entries {
-            let label = format!(" {} {name}  ", self.config.keybindings.key(key));
-            let width = label.len() as u16;
-            if x + width > row.right() {
+        let tab_width = 10u16;
+        for (key, name) in entries {
+            let shortcut = self.config.keybindings.key(key).to_string();
+            let key_width = shortcut.chars().count() as u16 + 2;
+            let label_width = name.chars().count() as u16 + 3;
+            let width = key_width + label_width;
+            if x.saturating_add(width) > row.right().saturating_sub(tab_width) {
                 break;
             }
             let hit = Rect::new(x, row.y, width, 1);
             self.workspace.footer.push((hit, key));
             f.render_widget(
-                Paragraph::new(label).style(Style::default().fg(self.config.theme.info)),
+                Paragraph::new(Line::from(vec![
+                    Span::styled(
+                        format!(" {shortcut} "),
+                        Style::default().fg(theme.text).bg(theme.accent).add_modifier(Modifier::BOLD),
+                    ),
+                    Span::styled(format!(" {name}  "), Style::default().fg(theme.text_muted)),
+                ])),
                 hit,
             );
             x += width;
         }
-        if x + 10 <= row.right() {
-            let target = Rect::new(x, row.y, 10, 1);
+
+        if x.saturating_add(tab_width) <= row.right() {
+            let target = Rect::new(x, row.y, tab_width, 1);
             self.workspace.footer.push((target, '\t'));
-            f.render_widget(Paragraph::new("Tab panels"), target);
+            f.render_widget(
+                Paragraph::new("Tab panels").style(Style::default().fg(theme.accent)),
+                target,
+            );
+            x += tab_width;
+        }
+
+        let navigation = "j/k move · Home/End jump · PgUp/PgDn page";
+        let navigation_width = navigation.chars().count() as u16;
+        if x.saturating_add(navigation_width) <= row.right() {
+            let target = Rect::new(x, row.y, navigation_width, 1);
+            f.render_widget(
+                Paragraph::new(navigation).style(Style::default().fg(theme.text_muted)),
+                target,
+            );
         }
     }
 }

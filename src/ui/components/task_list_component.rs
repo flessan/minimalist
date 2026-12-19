@@ -17,7 +17,7 @@ use crate::ui::core::{
 };
 use crate::utils::datetime;
 use chrono::{Duration, Local};
-use crossterm::event::{KeyCode, KeyEvent, MouseButton, MouseEvent, MouseEventKind};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::{
     layout::Rect,
     style::{Modifier, Style},
@@ -59,6 +59,8 @@ pub struct TaskListComponent {
     pub tasks: Vec<task::Model>,
     pub display_config: DisplayConfig,
     scrollbar_helper: ScrollbarHelper,
+    /// Number of selectable task rows visible in the last rendered viewport.
+    visible_rows: usize,
     theme: Theme,
     pub focused: bool,
 }
@@ -92,6 +94,7 @@ impl TaskListComponent {
             badges: Default::default(),
             display_config: DisplayConfig::default(),
             scrollbar_helper: ScrollbarHelper::new(),
+            visible_rows: 10,
             theme: Theme::default(),
             focused: false,
         }
@@ -518,6 +521,7 @@ impl TaskListComponent {
     // spans for the viewport, keeping the physical offset for mouse hit testing.
     fn viewport(&mut self, height: usize) -> ListState {
         let height = height.max(1);
+        self.visible_rows = height;
         let index = self.list_state.selected().unwrap_or(0);
         let offset = self
             .list_state
@@ -550,11 +554,71 @@ impl TaskListComponent {
             self.update_list_state();
         }
     }
+
+    fn first_task(&mut self) {
+        self.selected_index = 0;
+        self.update_list_state();
+    }
+
+    fn last_task(&mut self) {
+        self.selected_index = self.selectable.len().saturating_sub(1);
+        self.update_list_state();
+    }
+
+    /// Move by a viewport-sized amount without wrapping at either end.
+    fn page_tasks(&mut self, forward: bool, amount: usize) {
+        let count = self.selectable.len();
+        if count == 0 {
+            return;
+        }
+        let step = amount.max(1);
+        self.selected_index = if forward {
+            self.selected_index.saturating_add(step).min(count - 1)
+        } else {
+            self.selected_index.saturating_sub(step)
+        };
+        self.update_list_state();
+    }
+
+    /// Current selectable task position and total for the status bar.
+    pub fn selection_stats(&self) -> (Option<usize>, usize) {
+        let count = self.selectable.len();
+        let current = if count == 0 {
+            None
+        } else {
+            Some(self.selected_index.min(count - 1) + 1)
+        };
+        (current, count)
+    }
 }
 
 impl Component for TaskListComponent {
     fn handle_key_events(&mut self, key: KeyEvent) -> Action {
         match key.code {
+            KeyCode::Home => {
+                self.first_task();
+                Action::None
+            }
+            KeyCode::End => {
+                self.last_task();
+                Action::None
+            }
+            KeyCode::PageUp => {
+                self.page_tasks(false, self.visible_rows.saturating_sub(1).max(1));
+                Action::None
+            }
+            KeyCode::PageDown => {
+                self.page_tasks(true, self.visible_rows.saturating_sub(1).max(1));
+                Action::None
+            }
+            KeyCode::Char('u') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                self.page_tasks(false, (self.visible_rows / 2).max(1));
+                Action::None
+            }
+            KeyCode::Char('d') if key.modifiers.contains(KeyModifiers::CONTROL) => {
+                self.page_tasks(true, (self.visible_rows / 2).max(1));
+                Action::None
+            }
             KeyCode::Up | KeyCode::Char('k') => {
                 self.previous_task();
                 Action::None
@@ -563,7 +627,7 @@ impl Component for TaskListComponent {
                 self.next_task();
                 Action::None
             }
-            KeyCode::Char('x' | ' ') => {
+            KeyCode::Char('c' | 'x' | ' ') => {
                 if let Some(task) = self.get_selected_task() {
                     // Smart toggle: restore if deleted/completed, otherwise complete
                     if task.is_deleted || task.is_completed {
@@ -575,7 +639,7 @@ impl Component for TaskListComponent {
                     Action::None
                 }
             }
-            KeyCode::Char('a') => {
+            KeyCode::Char('a' | 'n') => {
                 // When viewing a specific project, preselect it as the default project
                 let default_project_uuid = match self.sidebar_selection {
                     SidebarSelection::Project(uuid) => Some(uuid),
@@ -646,23 +710,31 @@ impl Component for TaskListComponent {
             };
             List::new(vec![RatatuiListItem::new(empty_message)])
         } else {
-            List::new(
-                self.items.iter().skip(self.list_state.offset()).take(height).map(|item| {
-                    if let TaskListItemType::Task(row) = item {
-                        if self.pending.get(&row.task.uuid) == Some(&true) {
-                            let mut checked = row.clone();
-                            checked.task.is_completed = true;
-                            return TaskListItemType::Task(checked).render(false, &self.display_config, &self.theme);
+            {
+                let offset = self.list_state.offset();
+                let selected = self.list_state.selected();
+                List::new(
+                    self.items.iter().enumerate().skip(offset).take(height).map(|(index, item)| {
+                        let is_selected = selected == Some(index);
+                        if let TaskListItemType::Task(row) = item {
+                            if self.pending.get(&row.task.uuid) == Some(&true) {
+                                let mut checked = row.clone();
+                                checked.task.is_completed = true;
+                                return TaskListItemType::Task(checked).render(
+                                    is_selected,
+                                    &self.display_config,
+                                    &self.theme,
+                                );
+                            }
                         }
-                    }
-                    item.render(false, &self.display_config, &self.theme)
-                }),
-            )
+                        item.render(is_selected, &self.display_config, &self.theme)
+                    }),
+                )
+            }
             .highlight_symbol(if self.display_config.plain_icons { ">" } else { "▌" })
             .highlight_spacing(ratatui::widgets::HighlightSpacing::Always)
             .highlight_style(
                 Style::default()
-                    .fg(self.theme.text)
                     .bg(if self.focused && self.strong_selection {
                         self.theme.selection_bg
                     } else {

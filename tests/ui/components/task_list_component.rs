@@ -1,7 +1,11 @@
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use minimalist::entities::{project, section, task};
 use minimalist::ui::components::task_list_item_component::TaskListItemType;
 use minimalist::ui::components::TaskListComponent;
-use minimalist::ui::core::SidebarSelection;
+use minimalist::ui::core::{
+    actions::{Action, DialogType},
+    Component, SidebarSelection,
+};
 use uuid::Uuid;
 
 #[test]
@@ -55,6 +59,87 @@ fn task_model(project_uuid: Uuid, section_uuid: Option<Uuid>, content: &str) -> 
         is_completed: false,
         is_deleted: false,
     }
+}
+
+fn task_list_with_tasks(count: usize) -> TaskListComponent {
+    let project_uuid = Uuid::new_v4();
+    let tasks = (0..count)
+        .map(|index| task_model(project_uuid, None, &format!("task-{index:02}")))
+        .collect();
+    let mut component = TaskListComponent::new();
+    component.update_data(
+        tasks,
+        Vec::new(),
+        vec![project_model(project_uuid)],
+        Vec::new(),
+        SidebarSelection::Project(project_uuid),
+    );
+    component
+}
+
+#[test]
+fn keyboard_navigation_supports_home_end_and_page_movement() {
+    let mut component = task_list_with_tasks(24);
+
+    component.handle_key_events(KeyEvent::new(KeyCode::End, KeyModifiers::NONE));
+    assert_eq!(component.get_selected_task().unwrap().content, "task-23");
+
+    component.handle_key_events(KeyEvent::new(KeyCode::Home, KeyModifiers::NONE));
+    assert_eq!(component.get_selected_task().unwrap().content, "task-00");
+
+    component.handle_key_events(KeyEvent::new(KeyCode::PageDown, KeyModifiers::NONE));
+    assert_eq!(component.get_selected_task().unwrap().content, "task-09");
+
+    component.handle_key_events(KeyEvent::new(KeyCode::PageUp, KeyModifiers::NONE));
+    assert_eq!(component.get_selected_task().unwrap().content, "task-00");
+
+    component.handle_key_events(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::CONTROL));
+    assert_eq!(component.get_selected_task().unwrap().content, "task-05");
+
+    component.handle_key_events(KeyEvent::new(KeyCode::Char('u'), KeyModifiers::CONTROL));
+    assert_eq!(component.get_selected_task().unwrap().content, "task-00");
+}
+
+#[test]
+fn task_actions_have_fast_keyboard_aliases() {
+    let mut component = task_list_with_tasks(1);
+    let task_uuid = component.get_selected_task().unwrap().uuid;
+
+    assert!(matches!(
+        component.handle_key_events(KeyEvent::new(KeyCode::Char('c'), KeyModifiers::NONE)),
+        Action::CompleteTask(id) if id == task_uuid
+    ));
+    assert!(matches!(
+        component.handle_key_events(KeyEvent::new(KeyCode::Char(' '), KeyModifiers::NONE)),
+        Action::CompleteTask(id) if id == task_uuid
+    ));
+    assert!(matches!(
+        component.handle_key_events(KeyEvent::new(KeyCode::Char('n'), KeyModifiers::NONE)),
+        Action::ShowDialog(DialogType::TaskCreation { .. })
+    ));
+}
+
+#[test]
+fn selected_task_content_uses_the_focus_accent() {
+    use minimalist::theme::Theme;
+    use ratatui::{backend::TestBackend, Terminal};
+
+    let mut component = task_list_with_tasks(1);
+    component.focused = true;
+    let theme = Theme::default();
+    component.update_theme(theme.clone());
+
+    let mut terminal = Terminal::new(TestBackend::new(80, 10)).unwrap();
+    terminal.draw(|frame| component.render(frame, frame.area())).unwrap();
+
+    let selected_character = terminal
+        .backend()
+        .buffer()
+        .content()
+        .iter()
+        .find(|cell| cell.symbol() == "t" && cell.fg == theme.accent)
+        .expect("selected task title should use the focus accent");
+    assert!(selected_character.modifier.contains(ratatui::style::Modifier::BOLD));
 }
 
 fn rendered_task_contents(component: &TaskListComponent) -> Vec<String> {

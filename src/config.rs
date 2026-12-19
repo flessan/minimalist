@@ -386,7 +386,7 @@ const BINDINGS: &[(&str, char)] = &[
     ("refresh", 'r'),
     ("toggle_sidebar", 'b'),
     ("preview", 'v'),
-    ("menu", 'm'),
+    ("menu", 'M'),
     ("create_project", 'A'),
     ("edit_entry", 'E'),
     ("delete_entry", 'D'),
@@ -413,7 +413,7 @@ impl Keybindings {
                 Some(c) if c == old => {}
                 Some(c)
                     if c.is_ascii_graphic()
-                        && !"jkKJHL?hpGtTwWR".contains(c)
+                        && !"mjkKJHL?hpGtTwWR".contains(c)
                         && !BINDINGS.iter().any(|&(_, k)| k == c)
                         && !result.0.values().any(|&k| k == c) =>
                 {

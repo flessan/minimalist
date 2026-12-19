@@ -87,6 +87,29 @@ def exercise(root):
                 return mouse(x, y, button)
         raise AssertionError(f'No mouse target: {text}')
 
+    def click_in_tasks(text, button=0):
+        # Keep task-row clicks inside the Tasks pane; the same title is also
+        # rendered earlier in the Details pane.
+        for y, line in enumerate(rows_now()):
+            x = line.find(text, 26, 97)
+            if x >= 0:
+                return mouse(x, y, button)
+        raise AssertionError(f'No task-row mouse target: {text}')
+
+    def click_menu(text):
+        # Resolve the option relative to the Actions popup, not the contextual
+        # footer which can contain the same label (for example, "Edit").
+        rows = rows_now()
+        for title_y, line in enumerate(rows):
+            title_x = line.find('Actions')
+            if title_x < 0:
+                continue
+            for y in range(title_y + 1, min(title_y + 8, height)):
+                x = rows[y].find(text, title_x)
+                if title_x <= x < title_x + 32:
+                    return mouse(x, y)
+        raise AssertionError(f'No Actions menu target: {text}')
+
     def preview(rows):
         return '\n'.join(r[-35:] for r in rows)
 
@@ -105,8 +128,8 @@ def exercise(root):
         send(click('› Project'), '› Inbox', form)
         send(b'First', 'First', form)
         send(click('Enter · Save'), 'First', preview)
-        send(click('First', 2, 26), 'Actions')
-        send(click('Edit', start=32), 'Edit Task')
+        send(click_in_tasks('First', 2), 'Actions', lambda rows: '\n'.join(rows[:-1]))
+        send(click_menu('Edit'), 'Edit Task')
         send(click('Esc · Cancel'), 'First', preview)
         send(mouse(35, 2), '#Project', preview)
         send(mouse(27, 2, 65), 'First', preview)
@@ -117,8 +140,8 @@ def exercise(root):
         assert "First" not in "".join(rows_now()[:-2])
         send(b"u", "First", lambda rows: "".join(r[25:96] for r in rows))
         send(click("[ ]", start=25), "Completed", status)
-        send(None, "1 tasks", status)
-        send(b"u", "2 tasks", status)
+        send(None, "1/1", status)
+        send(b"u", "/2", status)
         send(mouse(3, 1, 65), 'Tomorrow', status)
         send(b'nSecond\r', 'Second', preview)
         send(click('Upcoming'), 'Upcoming', status)
@@ -135,7 +158,9 @@ def exercise(root):
         send(b'\x1b', 'Tab panels', lambda rows: rows[-1])
         send(b'/First', '1 task found')
         send(click('First', start=20), 'First', preview)
-        send(b'\t', 'Menu', lambda rows: rows[-1])
+        send(b'\t', 'Actions', lambda rows: rows[-1])
+        send(b'M', 'Actions', lambda rows: '\n'.join(rows[:-1]))
+        send(b'\x1b', 'Tasks', workspace)
         # Start from the master, then verify focus, split geometry and explicit persistence.
         send(mouse(50, 0), '┏', lambda rows: rows[0][25:26])
         send(b'\t', '┏', lambda rows: rows[0][97:98])
@@ -162,7 +187,9 @@ def exercise(root):
         send(None, 'urgent')
         send(None, 'Details', lambda rows: rows[14][31:45])
         send(None, 'Tasks', lambda rows: rows[0][31:45])
-        send(click('Account'), 'Application')
+        send(b'mjjj\r', 'Settings / Appearance')
+        close()
+        send(b'm', 'Application', lambda rows: '\n'.join(rows[:-1]))
         send(None, 'Ada Example')
         send(click('Settings'), 'Settings / Appearance')
         send(click('theme preset'), 'graphite')
@@ -175,7 +202,7 @@ def exercise(root):
         send(click('Workspace'), '31 columns')
         send(click('sidebar width'), '32 columns')
         close()
-        send(b',', 'Disconnect Todoist')
+        send(b'm', 'Disconnect Todoist')
         close()
         send(b'O', 'S Settings')
         send(b'\x1b', 'Tab panels', workspace)
@@ -207,10 +234,17 @@ def exercise(root):
         send(b'\x10', 'Plain text')
         send(click('Print'), 'Print this view')
         send(click('Confirm'), 'lp failed')
-        send(click('Plain text'), 'Saved ')
-        assert 'Task' in next(root.rglob('tasks-*.txt')).read_text()
-        send(click('Markdown'), 'Saved ')
-        assert 'Task' in next(root.rglob('tasks-*.md')).read_text()
+        before_txt = set(root.rglob('tasks-*.txt'))
+        send(click('Plain text'), 'PLAIN_TEXT_EXPORT_CREATED',
+             lambda rows: 'PLAIN_TEXT_EXPORT_CREATED' if set(root.rglob('tasks-*.txt')) - before_txt else '')
+        new_txt = set(root.rglob('tasks-*.txt')) - before_txt
+        assert len(new_txt) == 1 and 'Task' in next(iter(new_txt)).read_text()
+
+        before_md = set(root.rglob('tasks-*.md'))
+        send(click('Markdown'), 'MARKDOWN_EXPORT_CREATED',
+             lambda rows: 'MARKDOWN_EXPORT_CREATED' if set(root.rglob('tasks-*.md')) - before_md else '')
+        new_md = set(root.rglob('tasks-*.md')) - before_md
+        assert len(new_md) == 1 and 'Task' in next(iter(new_md)).read_text()
         close()
         send(b'OI', 'Ask ChatGPT')
         send(click('Ask ChatGPT'), 'Help me plan')

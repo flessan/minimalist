@@ -369,6 +369,11 @@ impl AppComponent {
                 c.clear_prefix();
                 return Some(Action::None);
             }
+            // Keep m as a stable, discoverable entry point even for users whose
+            // preferences.json still stores the legacy comma binding.
+            if c.prefix.is_empty() && key.code == K::Char('m') && key.modifiers == Mods::NONE {
+                return Some(self.dispatch("Menu", 1));
+            }
             let Some(cmd) = c.sequence(key, &self.config) else {
                 if key.modifiers.contains(Mods::CONTROL) && matches!(key.code,K::Char(ch) if ch!='c') {
                     return Some(Action::None);
