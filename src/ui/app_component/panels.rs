@@ -64,6 +64,14 @@ impl Workspace {
             self.offset.saturating_add(1)
         };
     }
+    fn scroll_page(&mut self, up: bool) {
+        const PAGE: u16 = 8;
+        self.offset = if up {
+            self.offset.saturating_sub(PAGE)
+        } else {
+            self.offset.saturating_add(PAGE)
+        };
+    }
     fn choices(&self) -> &'static [(char, &'static str)] {
         if self.focus == Pane::Sidebar {
             &[('a', "New task"), ('A', "New project"), ('E', "Rename"), ('D', "Delete")]
@@ -97,6 +105,42 @@ impl AppComponent {
             ui.inspector_percent = 0;
             ui.preview_width = ws.preview.width.saturating_add_signed(delta).clamp(20, 100);
         }
+    }
+    /// Move focus in the same direction as a tiling window manager.
+    ///
+    /// In a single-pane or narrow layout, directional focus falls back to cycling the
+    /// visible panes. In split layouts it follows the actual geometry.
+    fn focus_direction(&mut self, direction: Key) {
+        let backwards = matches!(direction, Key::Left | Key::Up | Key::Char('h' | 'k'));
+        if self.workspace.single {
+            self.workspace.cycle(backwards);
+            return;
+        }
+
+        let stacked = self.config.ui.layout == "master-stack";
+        let current = self.workspace.focus;
+        let target = match (current, direction) {
+            (Pane::Sidebar, Key::Right | Key::Char('l')) => Some(Pane::Tasks),
+            (Pane::Tasks, Key::Left | Key::Char('h')) => Some(Pane::Sidebar),
+            (Pane::Tasks, Key::Right | Key::Char('l')) if !stacked => Some(Pane::Preview),
+            (Pane::Preview, Key::Left | Key::Char('h')) if !stacked => Some(Pane::Tasks),
+            (Pane::Tasks, Key::Down | Key::Char('j')) if stacked => Some(Pane::Preview),
+            (Pane::Preview, Key::Up | Key::Char('k')) if stacked => Some(Pane::Tasks),
+            _ => None,
+        };
+
+        if let Some(target) = target {
+            let visible = match target {
+                Pane::Sidebar => !self.workspace.sidebar.is_empty(),
+                Pane::Tasks => !self.workspace.tasks.is_empty(),
+                Pane::Preview => !self.workspace.preview.is_empty(),
+            };
+            if visible {
+                self.workspace.focus = target;
+                return;
+            }
+        }
+        self.workspace.cycle(backwards);
     }
     fn command(&mut self, code: Key) -> Action {
         match code {
@@ -261,6 +305,19 @@ impl AppComponent {
             }
             return Action::None;
         }
+        if key.modifiers.contains(KeyModifiers::ALT) {
+            let direction = match key.code {
+                Key::Left | Key::Char('h') => Some(Key::Left),
+                Key::Right | Key::Char('l') => Some(Key::Right),
+                Key::Up | Key::Char('k') => Some(Key::Up),
+                Key::Down | Key::Char('j') => Some(Key::Down),
+                _ => None,
+            };
+            if let Some(direction) = direction {
+                self.focus_direction(direction);
+                return Action::None;
+            }
+        }
         if matches!(key.code, Key::Tab | Key::BackTab | Key::Left | Key::Right) {
             self.workspace
                 .cycle(matches!(key.code, Key::BackTab | Key::Left) || key.modifiers.contains(KeyModifiers::SHIFT));
@@ -274,23 +331,6 @@ impl AppComponent {
                 return Action::None;
             };
             key.code = Key::Char(mapped);
-        }
-        if self.config.ui.layout == "master-stack"
-            && !self.workspace.single
-            && !self.workspace.detail
-            && !self.workspace.preview.is_empty()
-        {
-            match (key.modifiers.contains(KeyModifiers::ALT), key.code) {
-                (true, Key::Down) => {
-                    self.workspace.focus = Pane::Preview;
-                    return Action::None;
-                }
-                (true, Key::Up) => {
-                    self.workspace.focus = Pane::Tasks;
-                    return Action::None;
-                }
-                _ => {}
-            }
         }
         let direction = match key.code {
             Key::Down | Key::Char('j') => Some(false),
@@ -306,11 +346,15 @@ impl AppComponent {
                 key.code = Key::Char(if up { 'K' } else { 'J' });
             }
         }
-        if self.workspace.focus == Pane::Preview
-            && !self.config.ui.show_tasks
-            && matches!(key.code, Key::PageUp | Key::PageDown)
-        {
-            return self.command(if key.code == Key::PageUp { Key::Up } else { Key::Down });
+        match key.code {
+            Key::Home | Key::End | Key::PageUp | Key::PageDown if self.workspace.focus == Pane::Tasks => {
+                return self.task_list.handle_key_events(key);
+            }
+            Key::PageUp | Key::PageDown if self.workspace.focus == Pane::Preview => {
+                self.workspace.scroll_page(key.code == Key::PageUp);
+                return Action::None;
+            }
+            _ => {}
         }
         if self.workspace.focus == Pane::Sidebar && key.code == Key::Enter {
             self.workspace.focus = Pane::Tasks;
@@ -404,6 +448,10 @@ impl AppComponent {
         }
         if click {
             if let Some(&(_, c)) = self.workspace.footer.iter().find(|(r, _)| r.contains(point)) {
+                if c == '\\t' {
+                    self.workspace.cycle(false);
+                    return Action::None;
+                }
                 return self.command(Key::Char(c));
             }
         }
@@ -744,36 +792,55 @@ impl AppComponent {
             None => "",
         };
         if !hint.is_empty() {
-            f.render_widget(Paragraph::new(hint), row);
+            f.render_widget(
+                Paragraph::new(hint).style(Style::default().fg(self.config.theme.text_muted)),
+                row,
+            );
             return;
         }
-        let entries: &[(char, &str)] = if self.workspace.focus == Pane::Sidebar {
-            &[
+
+        let has_task = self.task_list.get_selected_task().is_some();
+        let mut entries: Vec<(char, &str)> = match self.workspace.focus {
+            Pane::Sidebar => vec![
+                ('J', "Next"),
+                ('K', "Previous"),
+                ('a', "Add task"),
                 ('A', "Project"),
-                ('E', "Edit"),
-                ('m', "Menu"),
+                ('E', "Rename"),
+                ('D', "Delete"),
                 ('b', "Hide"),
                 ('/', "Search"),
                 ('?', "Help"),
-            ]
-        } else {
-            &[
-                ('a', "Add"),
-                ('x', "Done"),
-                ('u', "Undo"),
-                ('e', "Edit"),
-                ('m', "Menu"),
-                ('v', "Detail"),
-                ('/', "Search"),
-                ('?', "Help"),
-                ('q', "Quit"),
-            ]
+            ],
+            Pane::Tasks => {
+                let mut actions = vec![('a', "Add")];
+                if has_task {
+                    actions.extend([('x', "Done"), ('e', "Edit"), ('d', "Delete"), ('p', "Priority"), ('m', "Menu")]);
+                }
+                if self.undo.is_some() {
+                    actions.push(('u', "Undo"));
+                }
+                actions.extend([('/', "Search"), ('?', "Help"), ('q', "Quit")]);
+                actions
+            }
+            Pane::Preview => {
+                let mut actions = Vec::new();
+                if has_task {
+                    actions.extend([('x', "Done"), ('e', "Edit"), ('d', "Delete"), ('p', "Priority")]);
+                }
+                actions.extend([('v', "List"), ('m', "Menu"), ('/', "Search"), ('?', "Help"), ('q', "Quit")]);
+                actions
+            }
         };
+
+        // Keep the most useful actions visible on narrow terminals. The final Tab target
+        // is reserved independently so it never gets clipped by a long action list.
         let mut x = row.x;
-        for &(key, name) in entries {
-            let label = format!(" {} {name}  ", self.config.keybindings.key(key));
+        let tab_width = 10u16;
+        for (key, name) in entries.drain(..) {
+            let label = format!(" {} {}  ", self.config.keybindings.key(key), name);
             let width = label.len() as u16;
-            if x + width > row.right() {
+            if x.saturating_add(width) > row.right().saturating_sub(tab_width) {
                 break;
             }
             let hit = Rect::new(x, row.y, width, 1);
@@ -784,10 +851,13 @@ impl AppComponent {
             );
             x += width;
         }
-        if x + 10 <= row.right() {
-            let target = Rect::new(x, row.y, 10, 1);
-            self.workspace.footer.push((target, '\t'));
-            f.render_widget(Paragraph::new("Tab panels"), target);
+        if x.saturating_add(tab_width) <= row.right() {
+            let target = Rect::new(x, row.y, tab_width, 1);
+            self.workspace.footer.push((target, '\\t'));
+            f.render_widget(
+                Paragraph::new(" Tab panels ").style(Style::default().fg(self.config.theme.accent)),
+                target,
+            );
         }
     }
 }
