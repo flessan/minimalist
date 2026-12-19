@@ -178,7 +178,12 @@ fn upcoming_promotes_child_to_its_own_date() {
 
 #[test]
 fn label_badge_obeys_display_switch() {
-    use ratatui::{backend::TestBackend, Terminal};
+    use minimalist::theme::Theme;
+    use ratatui::{
+        backend::TestBackend,
+        style::Modifier,
+        Terminal,
+    };
     let task = task_model(Uuid::new_v4(), None, "Research");
     let label = minimalist::entities::label::Model {
         uuid: Uuid::new_v4(),
@@ -203,6 +208,15 @@ fn label_badge_obeys_display_switch() {
         term.draw(|f| list.render(f, f.area())).unwrap();
         let screen: String = term.backend().buffer().content().iter().map(|c| c.symbol()).collect();
         assert_eq!(screen.contains("@urgent"), enabled);
+        let selected = term
+            .backend()
+            .buffer()
+            .content()
+            .iter()
+            .find(|cell| cell.symbol() == "R")
+            .expect("selected task title should be rendered");
+        assert_eq!(selected.fg, Theme::default().accent);
+        assert!(selected.modifier.contains(Modifier::BOLD));
     }
 }
 
