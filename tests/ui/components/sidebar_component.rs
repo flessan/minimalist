@@ -63,14 +63,11 @@ fn project_color_is_opt_in() {
     }
 }
 
-
 #[test]
 fn sidebar_supports_home_end_and_page_navigation() {
     use ratatui::{backend::TestBackend, Terminal};
 
-    let projects: Vec<_> = (0..25)
-        .map(|index| project_model(&format!("Project {index:02}")))
-        .collect();
+    let projects: Vec<_> = (0..25).map(|index| project_model(&format!("Project {index:02}"))).collect();
     let project_ids: Vec<_> = projects.iter().map(|project| project.uuid).collect();
     let last = project_ids[24];
     let mut sidebar = SidebarComponent::new();
