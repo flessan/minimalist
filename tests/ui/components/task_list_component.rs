@@ -1,6 +1,6 @@
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use minimalist::entities::{project, section, task};
 use minimalist::ui::components::task_list_item_component::TaskListItemType;
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use minimalist::ui::components::TaskListComponent;
 use minimalist::ui::core::{
     actions::{Action, DialogType},
@@ -61,7 +61,6 @@ fn task_model(project_uuid: Uuid, section_uuid: Option<Uuid>, content: &str) -> 
     }
 }
 
-
 fn task_list_with_tasks(count: usize) -> TaskListComponent {
     let project_uuid = Uuid::new_v4();
     let tasks = (0..count)
@@ -94,16 +93,10 @@ fn keyboard_navigation_supports_home_end_and_page_movement() {
     component.handle_key_events(KeyEvent::new(KeyCode::PageUp, KeyModifiers::NONE));
     assert_eq!(component.get_selected_task().unwrap().content, "task-00");
 
-    component.handle_key_events(KeyEvent::new(
-        KeyCode::Char('d'),
-        KeyModifiers::CONTROL,
-    ));
+    component.handle_key_events(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::CONTROL));
     assert_eq!(component.get_selected_task().unwrap().content, "task-05");
 
-    component.handle_key_events(KeyEvent::new(
-        KeyCode::Char('u'),
-        KeyModifiers::CONTROL,
-    ));
+    component.handle_key_events(KeyEvent::new(KeyCode::Char('u'), KeyModifiers::CONTROL));
     assert_eq!(component.get_selected_task().unwrap().content, "task-00");
 }
 
@@ -137,9 +130,7 @@ fn selected_task_content_uses_the_focus_accent() {
     component.update_theme(theme.clone());
 
     let mut terminal = Terminal::new(TestBackend::new(80, 10)).unwrap();
-    terminal
-        .draw(|frame| component.render(frame, frame.area()))
-        .unwrap();
+    terminal.draw(|frame| component.render(frame, frame.area())).unwrap();
 
     let selected_character = terminal
         .backend()

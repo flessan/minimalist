@@ -272,9 +272,7 @@ impl AppComponent {
         }
         // These are task-list navigation chords, not configurable single-key actions.
         // Dispatch before canonical key remapping so Ctrl+U/Ctrl+D retain their modifiers.
-        if key.modifiers.contains(KeyModifiers::CONTROL)
-            && matches!(key.code, Key::Char('u' | 'd'))
-        {
+        if key.modifiers.contains(KeyModifiers::CONTROL) && matches!(key.code, Key::Char('u' | 'd')) {
             return self.task_list.handle_key_events(key);
         }
         if !key.modifiers.contains(KeyModifiers::CONTROL)
@@ -702,10 +700,8 @@ impl AppComponent {
             f.render_widget(
                 {
                     let (position, total) = self.task_list.selection_stats();
-                    let progress = position.map_or_else(
-                        || format!("{total} tasks"),
-                        |current| format!("{current}/{total}"),
-                    );
+                    let progress =
+                        position.map_or_else(|| format!("{total} tasks"), |current| format!("{current}/{total}"));
                     Paragraph::new(format!(" {label}  |  {}  ·  {progress}", self.view_name()))
                 }
                 .style(Style::default().fg(color).bg(theme.selection_bg)),
@@ -801,15 +797,9 @@ impl AppComponent {
                 Paragraph::new(Line::from(vec![
                     Span::styled(
                         format!(" {shortcut} "),
-                        Style::default()
-                            .fg(theme.text)
-                            .bg(theme.accent)
-                            .add_modifier(Modifier::BOLD),
+                        Style::default().fg(theme.text).bg(theme.accent).add_modifier(Modifier::BOLD),
                     ),
-                    Span::styled(
-                        format!(" {name}  "),
-                        Style::default().fg(theme.text_muted),
-                    ),
+                    Span::styled(format!(" {name}  "), Style::default().fg(theme.text_muted)),
                 ])),
                 hit,
             );
