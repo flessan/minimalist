@@ -229,11 +229,33 @@ impl SidebarComponent {
         0
     }
 
-    fn navigate_to_index(&mut self, index: usize) -> Action {
-        let Some(selection) = self.items.get(index).and_then(|item| item.get_selection()) else {
+    fn navigate_to_index(&mut self, index: usize, forward: bool) -> Action {
+        if self.items.is_empty() {
+            return Action::None;
+        }
+        let index = index.min(self.items.len().saturating_sub(1));
+        let selectable = |position: usize| {
+            self.items.get(position).is_some_and(SidebarItemType::is_selectable)
+        };
+        let target = if selectable(index) {
+            Some(index)
+        } else if forward {
+            (index..self.items.len())
+                .find(|&position| selectable(position))
+                .or_else(|| (0..index).rev().find(|&position| selectable(position)))
+        } else {
+            (0..=index)
+                .rev()
+                .find(|&position| selectable(position))
+                .or_else(|| (index + 1..self.items.len()).find(|&position| selectable(position)))
+        };
+        let Some(target) = target else {
             return Action::None;
         };
-        self.list_state.select(Some(index));
+        let Some(selection) = self.items.get(target).and_then(|item| item.get_selection()) else {
+            return Action::None;
+        };
+        self.list_state.select(Some(target));
         Action::NavigateToSidebar(selection)
     }
 
@@ -248,7 +270,7 @@ impl SidebarComponent {
         } else {
             current.saturating_sub(page)
         };
-        self.navigate_to_index(target)
+        self.navigate_to_index(target, forward)
     }
 
     /// Handle mouse events
@@ -329,8 +351,8 @@ impl Component for SidebarComponent {
         use crossterm::event::KeyModifiers;
 
         match key.code {
-            KeyCode::Home => self.navigate_to_index(0),
-            KeyCode::End => self.navigate_to_index(self.items.len().saturating_sub(1)),
+            KeyCode::Home => self.navigate_to_index(0, true),
+            KeyCode::End => self.navigate_to_index(self.items.len().saturating_sub(1), false),
             KeyCode::PageUp => self.page_selection(false),
             KeyCode::PageDown => self.page_selection(true),
             KeyCode::Char('H') => {
