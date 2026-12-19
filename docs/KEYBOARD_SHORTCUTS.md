@@ -5,13 +5,14 @@ This document lists all available keyboard shortcuts and TUI controls.
 ## Navigation
 
 - **Tab / Shift+Tab** or **Left / Right** Cycle visible panels outside dialogs
+- **Alt+H/J/K/L** or **Alt+Arrow keys** Move focus to the adjacent tiled pane; a direction without a neighbor does nothing
 - **v** Toggle full details; Esc returns to the list
 - **m** or **right click** Open the contextual action menu. Choose with arrows and Enter or click a row.
-- **Click** a footer action to invoke it; click a search result to reveal its project and task.
+- **Click** a footer action to invoke it; click `Tab panels` to cycle pane focus; click a search result to reveal its project and task.
 
 - **`j/k`** or **`↓/↑`** Move in focused panel or scroll details
-- **Home / End** Jump to the first / last task in the focused task list
-- **PageUp / PageDown** Move by one visible page with a one-row overlap
+- **Home / End** Jump to the first / last entry in the focused sidebar or task list
+- **PageUp / PageDown** Move by one visible page in the focused sidebar or task list; scroll the details panel by a page
 - **Ctrl+U / Ctrl+D** Move half a page up / down in the task list
 - **`J/K`** Navigate between sidebar entries (down/up)
 - **`H`** Collapse the folder under the sidebar cursor
@@ -24,7 +25,7 @@ This document lists all available keyboard shortcuts and TUI controls.
 - **`a`** or **`n`**: create a task in the current context.
 - **Enter** expands or closes task details. When navigation has focus it returns to the list.
 - **z** cycles layouts, **i** toggles the inspector. **+**/**-** adjust the focused split. **0** resets layout and **S** saves it separately from config.toml.
-- **[** / **]** cycle focus. Alt+Up/Down select master/inspector in master-stack mode.
+- **[** / **]** cycle focus. Use Alt+H/J/K/L or Alt+Arrow to move focus between adjacent panes.
 - **`a`** Create new task
 - **`e`** Edit selected task
 - **`d`** or **`Delete`** Delete selected task (with confirmation).
