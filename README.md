@@ -126,11 +126,13 @@ Setelah tersimpan, konfirmasi menampilkan tujuan dan task baru dipilih. Jika kam
 | `Home`, `End` | Lompat ke item pertama / terakhir di sidebar atau task list |
 | `PageUp`, `PageDown` | Pindah satu halaman pada sidebar/task list atau detail |
 | `Alt+H/J/K/L`, `Alt+Arrow` | Pindah focus antar-panel mengikuti arah panel |
+| `Ctrl+U`, `Ctrl+D` | Navigasi task setengah halaman ke atas / bawah |
 | `m`, `v` | Menu aksi, buka/tutup detail penuh |
 | `J/K`, Shift+↓/↑ | Pilih tampilan, label, atau project |
 | `H/L`, `b` | Lipat/buka cabang project, sembunyikan/tampilkan sidebar |
-| `a`, `e`, `d` | Buat, edit, hapus task (dengan konfirmasi untuk penghapusan) |
-| Space / `x` / klik checkbox | Selesaikan task. `u` membatalkan completion terakhir dalam sesi ini. |
+| `a` / `n` | Buat task pada konteks saat ini |
+| `e`, `d` | Edit / hapus task (dengan konfirmasi untuk penghapusan) |
+| Space / `x` / `c` / klik checkbox | Selesaikan task. `u` membatalkan completion terakhir dalam sesi ini. |
 | Enter | Perbesar atau tutup detail task. Di sidebar: fokus ke daftar. |
 | `z`, `i`, `b` | Ganti layout, tampilkan/sembunyikan inspector atau sidebar |
 | `+`, `-`, `0`, `S` | Perbesar/perkecil split, reset, simpan workspace |
