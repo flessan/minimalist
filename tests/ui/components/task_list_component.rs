@@ -1,7 +1,8 @@
 use minimalist::entities::{project, section, task};
 use minimalist::ui::components::task_list_item_component::TaskListItemType;
 use minimalist::ui::components::TaskListComponent;
-use minimalist::ui::core::SidebarSelection;
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use minimalist::ui::core::{Component, SidebarSelection};
 use uuid::Uuid;
 
 #[test]
@@ -204,4 +205,32 @@ fn label_badge_obeys_display_switch() {
         let screen: String = term.backend().buffer().content().iter().map(|c| c.symbol()).collect();
         assert_eq!(screen.contains("@urgent"), enabled);
     }
+}
+
+
+#[test]
+fn task_list_supports_home_end_and_page_navigation() {
+    let project_uuid = Uuid::new_v4();
+    let tasks = (0..25)
+        .map(|index| task_model(project_uuid, None, &format!("task {index}")))
+        .collect();
+    let mut list = TaskListComponent::new();
+    list.update_data(tasks, vec![], vec![project_model(project_uuid)], vec![], SidebarSelection::Project(project_uuid));
+
+    let press = |code| KeyEvent::new(code, KeyModifiers::NONE);
+
+    list.handle_key_events(press(KeyCode::End));
+    assert_eq!(list.get_selected_task().map(|task| task.content.as_str()), Some("task 24"));
+
+    list.handle_key_events(press(KeyCode::PageUp));
+    assert_eq!(list.selected_index, 15, "PageUp moves by one viewport minus the overlap row");
+
+    list.handle_key_events(press(KeyCode::PageDown));
+    assert_eq!(list.get_selected_task().map(|task| task.content.as_str()), Some("task 24"));
+
+    list.handle_key_events(press(KeyCode::Home));
+    assert_eq!(list.get_selected_task().map(|task| task.content.as_str()), Some("task 0"));
+
+    list.handle_key_events(press(KeyCode::PageDown));
+    assert_eq!(list.selected_index, 9);
 }
