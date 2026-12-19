@@ -1,7 +1,7 @@
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use minimalist::entities::{project, section, task};
 use minimalist::ui::components::task_list_item_component::TaskListItemType;
 use minimalist::ui::components::TaskListComponent;
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use minimalist::ui::core::{Component, SidebarSelection};
 use uuid::Uuid;
 
@@ -179,11 +179,7 @@ fn upcoming_promotes_child_to_its_own_date() {
 #[test]
 fn label_badge_obeys_display_switch() {
     use minimalist::theme::Theme;
-    use ratatui::{
-        backend::TestBackend,
-        style::Modifier,
-        Terminal,
-    };
+    use ratatui::{backend::TestBackend, style::Modifier, Terminal};
     let task = task_model(Uuid::new_v4(), None, "Research");
     let label = minimalist::entities::label::Model {
         uuid: Uuid::new_v4(),
@@ -219,8 +215,7 @@ fn label_badge_obeys_display_switch() {
         assert!(selected.modifier.contains(Modifier::BOLD));
     }
 }
-
-
+ 
 #[test]
 fn task_list_supports_home_end_and_page_navigation() {
     let project_uuid = Uuid::new_v4();
@@ -239,16 +234,28 @@ fn task_list_supports_home_end_and_page_navigation() {
     let press = |code| KeyEvent::new(code, KeyModifiers::NONE);
 
     list.handle_key_events(press(KeyCode::End));
-    assert_eq!(list.get_selected_task().map(|task| task.content.as_str()), Some("task 24"));
+    assert_eq!(
+        list.get_selected_task().map(|task| task.content.as_str()),
+        Some("task 24")
+    );
 
     list.handle_key_events(press(KeyCode::PageUp));
-    assert_eq!(list.selected_index, 15, "PageUp moves by one viewport minus the overlap row");
+    assert_eq!(
+        list.selected_index, 15,
+        "PageUp moves by one viewport minus the overlap row"
+    );
 
     list.handle_key_events(press(KeyCode::PageDown));
-    assert_eq!(list.get_selected_task().map(|task| task.content.as_str()), Some("task 24"));
+    assert_eq!(
+        list.get_selected_task().map(|task| task.content.as_str()),
+        Some("task 24")
+    );
 
     list.handle_key_events(press(KeyCode::Home));
-    assert_eq!(list.get_selected_task().map(|task| task.content.as_str()), Some("task 0"));
+    assert_eq!(
+        list.get_selected_task().map(|task| task.content.as_str()),
+        Some("task 0")
+    );
 
     list.handle_key_events(press(KeyCode::PageDown));
     assert_eq!(list.selected_index, 9);
