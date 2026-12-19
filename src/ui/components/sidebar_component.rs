@@ -40,6 +40,7 @@ pub struct SidebarComponent {
     folder_states: HashMap<String, bool>,
     list_state: ListState,
     scroll_position: usize, // Virtual scroll position for view
+    viewport_rows: usize,
     scrollbar_helper: ScrollbarHelper,
     theme: Theme,
     pub focused: bool,
@@ -65,6 +66,7 @@ impl SidebarComponent {
             folder_states: HashMap::new(),
             list_state,
             scroll_position: 0,
+            viewport_rows: 8,
             scrollbar_helper: ScrollbarHelper::new(),
             theme: Theme::default(),
             focused: false,
@@ -227,6 +229,28 @@ impl SidebarComponent {
         0
     }
 
+    fn navigate_to_index(&mut self, index: usize) -> Action {
+        let Some(selection) = self.items.get(index).and_then(SidebarItem::get_selection) else {
+            return Action::None;
+        };
+        self.list_state.select(Some(index));
+        Action::NavigateToSidebar(selection)
+    }
+
+    fn page_selection(&mut self, forward: bool) -> Action {
+        if self.items.is_empty() {
+            return Action::None;
+        }
+        let current = self.list_state.selected().unwrap_or(0);
+        let page = self.viewport_rows.saturating_sub(1).max(1);
+        let target = if forward {
+            current.saturating_add(page).min(self.items.len().saturating_sub(1))
+        } else {
+            current.saturating_sub(page)
+        };
+        self.navigate_to_index(target)
+    }
+
     /// Handle mouse events
     pub fn handle_mouse(&mut self, mouse: MouseEvent, area: Rect) -> Action {
         // Check if mouse is within the sidebar area
@@ -305,6 +329,10 @@ impl Component for SidebarComponent {
         use crossterm::event::KeyModifiers;
 
         match key.code {
+            KeyCode::Home => self.navigate_to_index(0),
+            KeyCode::End => self.navigate_to_index(self.items.len().saturating_sub(1)),
+            KeyCode::PageUp => self.page_selection(false),
+            KeyCode::PageDown => self.page_selection(true),
             KeyCode::Char('H') => {
                 // H key: collapse/fold folder if cursor is on a folder
                 if let Some(current_index) = self.list_state.selected() {
@@ -412,6 +440,7 @@ impl Component for SidebarComponent {
 
         // Update scrollbar state with current position and viewport info
         let available_height = rect.height.saturating_sub(2) as usize;
+        self.viewport_rows = available_height.max(1);
         let current_position = self.list_state.selected().unwrap_or(0);
         self.scrollbar_helper
             .update_state(total_items, current_position, Some(available_height));
