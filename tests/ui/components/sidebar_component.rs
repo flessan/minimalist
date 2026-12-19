@@ -101,5 +101,4 @@ fn sidebar_supports_home_end_and_page_navigation() {
         sidebar.handle_key_events(press(KeyCode::PageUp)),
         Action::NavigateToSidebar(SidebarSelection::Project(uuid)) if uuid == project_ids[15]
     ));
-
 }
