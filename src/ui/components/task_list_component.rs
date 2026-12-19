@@ -49,6 +49,8 @@ pub struct TaskListComponent {
     selectable: Vec<usize>,
     pub items: Vec<TaskListItemType>,
     pub selected_index: usize,
+    /// Last rendered task viewport height, used for predictable page navigation.
+    viewport_rows: usize,
     pub list_state: ListState,
     pub sidebar_selection: SidebarSelection,
     pub sections: Vec<section::Model>,
@@ -84,6 +86,7 @@ impl TaskListComponent {
             items: Vec::new(),
             tasks: Vec::new(),
             selected_index: 0,
+            viewport_rows: 10,
             list_state: ListState::default(),
             sidebar_selection: SidebarSelection::Today,
             sections: Vec::new(),
@@ -555,6 +558,35 @@ impl TaskListComponent {
 impl Component for TaskListComponent {
     fn handle_key_events(&mut self, key: KeyEvent) -> Action {
         match key.code {
+            KeyCode::Home => {
+                if !self.selectable.is_empty() {
+                    self.selected_index = 0;
+                    self.update_list_state();
+                }
+                Action::None
+            }
+            KeyCode::End => {
+                if !self.selectable.is_empty() {
+                    self.selected_index = self.selectable.len().saturating_sub(1);
+                    self.update_list_state();
+                }
+                Action::None
+            }
+            KeyCode::PageUp => {
+                let page = self.viewport_rows.saturating_sub(1).max(1);
+                self.selected_index = self.selected_index.saturating_sub(page);
+                self.update_list_state();
+                Action::None
+            }
+            KeyCode::PageDown => {
+                let page = self.viewport_rows.saturating_sub(1).max(1);
+                self.selected_index = self
+                    .selected_index
+                    .saturating_add(page)
+                    .min(self.selectable.len().saturating_sub(1));
+                self.update_list_state();
+                Action::None
+            }
             KeyCode::Up | KeyCode::Char('k') => {
                 self.previous_task();
                 Action::None
@@ -629,7 +661,15 @@ impl Component for TaskListComponent {
         let (list_area, scrollbar_area) = ScrollbarHelper::calculate_areas(rect, total_items);
 
         let height = list_area.height.saturating_sub(2) as usize;
+        self.viewport_rows = height.max(1);
         let mut viewport = self.viewport(height);
+        let task_count = self.selectable.len();
+        let position = if task_count == 0 { 0 } else { self.selected_index + 1 };
+        let title = if self.offline {
+            format!("Tasks {position}/{task_count} · Offline · R reload")
+        } else {
+            format!("Tasks {position}/{task_count}")
+        };
         let tasks_list = if self.items.is_empty() {
             // Show contextual empty state message
             let empty_message = if self.offline {
@@ -680,11 +720,7 @@ impl Component for TaskListComponent {
                 } else {
                     BorderType::Plain
                 })
-                .title(if self.offline {
-                    "Tasks · Offline · R reload"
-                } else {
-                    "Tasks"
-                })
+                .title(title)
                 .title_style(self.theme.pane_title(self.focused))
                 .border_style(Style::default().fg(if self.focused {
                     self.theme.accent
