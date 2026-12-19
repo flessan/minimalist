@@ -583,7 +583,11 @@ impl TaskListComponent {
     /// Current selectable task position and total for the status bar.
     pub fn selection_stats(&self) -> (Option<usize>, usize) {
         let count = self.selectable.len();
-        let current = (count > 0).then_some(self.selected_index.min(count - 1) + 1);
+        let current = if count == 0 {
+            None
+        } else {
+            Some(self.selected_index.min(count - 1) + 1)
+        };
         (current, count)
     }
 }
