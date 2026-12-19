@@ -189,7 +189,7 @@ def exercise(root):
         send(None, 'Tasks', lambda rows: rows[0][31:45])
         send(b'mjjj\r', 'Settings / Appearance')
         close()
-        send(b'm\r', 'Profile')
+        send(b'm', 'Application', lambda rows: '\n'.join(rows[:-1]))
         send(None, 'Ada Example')
         send(click('Settings'), 'Settings / Appearance')
         send(click('theme preset'), 'graphite')
