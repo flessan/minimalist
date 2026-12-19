@@ -62,3 +62,45 @@ fn project_color_is_opt_in() {
         );
     }
 }
+
+
+#[test]
+fn sidebar_supports_home_end_and_page_navigation() {
+    use ratatui::{backend::TestBackend, Terminal};
+
+    let projects: Vec<_> = (0..25)
+        .map(|index| project_model(&format!("Project {index:02}")))
+        .collect();
+    let first = projects[0].uuid;
+    let last = projects[24].uuid;
+    let mut sidebar = SidebarComponent::new();
+    sidebar.update_data(projects, Vec::new());
+
+    let mut terminal = Terminal::new(TestBackend::new(40, 12)).unwrap();
+    terminal.draw(|frame| sidebar.render(frame, frame.area())).unwrap();
+
+    let press = |code| KeyEvent::new(code, KeyModifiers::NONE);
+
+    assert!(matches!(
+        sidebar.handle_key_events(press(KeyCode::Home)),
+        Action::NavigateToSidebar(SidebarSelection::Today)
+    ));
+
+    let page = sidebar.handle_key_events(press(KeyCode::PageDown));
+    assert!(matches!(
+        page,
+        Action::NavigateToSidebar(SidebarSelection::Project(uuid)) if uuid == projects[6].uuid
+    ));
+
+    assert!(matches!(
+        sidebar.handle_key_events(press(KeyCode::End)),
+        Action::NavigateToSidebar(SidebarSelection::Project(uuid)) if uuid == last
+    ));
+
+    assert!(matches!(
+        sidebar.handle_key_events(press(KeyCode::PageUp)),
+        Action::NavigateToSidebar(SidebarSelection::Project(uuid)) if uuid == projects[15].uuid
+    ));
+
+    assert_ne!(first, last);
+}
