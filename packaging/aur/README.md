@@ -9,10 +9,12 @@ suite, and installs the application, Hyprland launcher, license, and docs.
 
 ## Build locally
 
-From this directory on Arch Linux or CachyOS:
+On Arch Linux or CachyOS, install the standard build tools, then run
+`makepkg` as a normal user (not with `sudo`):
 
 ```sh
-makepkg -C
+sudo pacman -S --needed base-devel
+makepkg -Csi
 ```
 
 Regenerate package metadata after changing `PKGBUILD`:
