@@ -65,11 +65,11 @@ impl Workspace {
         };
     }
     fn scroll_page(&mut self, up: bool) {
-        const PAGE: u16 = 8;
+        let page = self.preview.height.saturating_sub(3).max(1);
         self.offset = if up {
-            self.offset.saturating_sub(PAGE)
+            self.offset.saturating_sub(page)
         } else {
-            self.offset.saturating_add(PAGE)
+            self.offset.saturating_add(page)
         };
     }
     fn choices(&self) -> &'static [(char, &'static str)] {
@@ -126,21 +126,21 @@ impl AppComponent {
             (Pane::Preview, Key::Left | Key::Char('h')) if !stacked => Some(Pane::Tasks),
             (Pane::Tasks, Key::Down | Key::Char('j')) if stacked => Some(Pane::Preview),
             (Pane::Preview, Key::Up | Key::Char('k')) if stacked => Some(Pane::Tasks),
+            (Pane::Preview, Key::Left | Key::Char('h')) if stacked => Some(Pane::Sidebar),
             _ => None,
         };
 
-        if let Some(target) = target {
-            let visible = match target {
-                Pane::Sidebar => !self.workspace.sidebar.is_empty(),
-                Pane::Tasks => !self.workspace.tasks.is_empty(),
-                Pane::Preview => !self.workspace.preview.is_empty(),
-            };
-            if visible {
-                self.workspace.focus = target;
-                return;
-            }
+        let Some(target) = target else {
+            return;
+        };
+        let visible = match target {
+            Pane::Sidebar => !self.workspace.sidebar.is_empty(),
+            Pane::Tasks => !self.workspace.tasks.is_empty(),
+            Pane::Preview => !self.workspace.preview.is_empty(),
+        };
+        if visible {
+            self.workspace.focus = target;
         }
-        self.workspace.cycle(backwards);
     }
     fn command(&mut self, code: Key) -> Action {
         match code {
@@ -854,7 +854,7 @@ impl AppComponent {
             let target = Rect::new(x, row.y, tab_width, 1);
             self.workspace.footer.push((target, '\t'));
             f.render_widget(
-                Paragraph::new(" Tab panels ").style(Style::default().fg(self.config.theme.accent)),
+                Paragraph::new("Tab panels").style(Style::default().fg(self.config.theme.accent)),
                 target,
             );
         }
