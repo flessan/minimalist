@@ -13,8 +13,6 @@ This document lists all available keyboard shortcuts and TUI controls.
 - **`j/k`** or **`↓/↑`** Move in focused panel or scroll details
 - **Home / End** Jump to the first or last entry in the focused sidebar or task list
 - **PageUp / PageDown** Move one viewport page in the focused sidebar or task list; scroll the details panel by a page
-- **Home / End** Jump to the first or last task in the focused task list
-- **PageUp / PageDown** Move by one task-list page, or scroll the details panel by a page
 - **`J/K`** Navigate between sidebar entries (down/up)
 - **Mouse click on `Tab panels`** Cycle panel focus just like pressing Tab
 - **`H`** Collapse the folder under the sidebar cursor
