@@ -128,7 +128,7 @@ def exercise(root):
         send(click('› Project'), '› Inbox', form)
         send(b'First', 'First', form)
         send(click('Enter · Save'), 'First', preview)
-        send(click_in_tasks('First', 2), 'Actions')
+        send(click_in_tasks('First', 2), 'Actions', lambda rows: '\\n'.join(rows[:-1]))
         send(click_menu('Edit'), 'Edit Task')
         send(click('Esc · Cancel'), 'First', preview)
         send(mouse(35, 2), '#Project', preview)
