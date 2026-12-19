@@ -71,8 +71,8 @@ fn sidebar_supports_home_end_and_page_navigation() {
     let projects: Vec<_> = (0..25)
         .map(|index| project_model(&format!("Project {index:02}")))
         .collect();
-    let first = projects[0].uuid;
-    let last = projects[24].uuid;
+    let project_ids: Vec<_> = projects.iter().map(|project| project.uuid).collect();
+    let last = project_ids[24];
     let mut sidebar = SidebarComponent::new();
     sidebar.update_data(projects, Vec::new());
 
@@ -89,7 +89,7 @@ fn sidebar_supports_home_end_and_page_navigation() {
     let page = sidebar.handle_key_events(press(KeyCode::PageDown));
     assert!(matches!(
         page,
-        Action::NavigateToSidebar(SidebarSelection::Project(uuid)) if uuid == projects[6].uuid
+        Action::NavigateToSidebar(SidebarSelection::Project(uuid)) if uuid == project_ids[6]
     ));
 
     assert!(matches!(
@@ -99,8 +99,7 @@ fn sidebar_supports_home_end_and_page_navigation() {
 
     assert!(matches!(
         sidebar.handle_key_events(press(KeyCode::PageUp)),
-        Action::NavigateToSidebar(SidebarSelection::Project(uuid)) if uuid == projects[15].uuid
+        Action::NavigateToSidebar(SidebarSelection::Project(uuid)) if uuid == project_ids[15]
     ));
 
-    assert_ne!(first, last);
 }
