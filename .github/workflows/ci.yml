@@ -123,6 +123,17 @@ jobs:
           test -x /usr/bin/minimalist-launch
           pacman -R --noconfirm minimalist
           test ! -e /usr/bin/minimalist-launch
+      - name: Build the AUR PKGBUILD
+        run: |
+          cd packaging/aur
+          su builder -c 'makepkg --printsrcinfo > .SRCINFO.generated'
+          diff -u .SRCINFO .SRCINFO.generated
+          su builder -c 'makepkg --cleanbuild'
+          pacman -U --noconfirm ./*.pkg.tar.zst
+          /usr/bin/minimalist --version
+          test -x /usr/bin/minimalist-launch
+          pacman -R --noconfirm minimalist
+          test ! -e /usr/bin/minimalist-launch
       - name: Generate package checksum
         working-directory: packaging/arch
         run: sha256sum *.pkg.tar.zst > SHA256SUMS
