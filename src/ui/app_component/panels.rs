@@ -817,6 +817,7 @@ impl AppComponent {
                 ('A', "Project"),
                 ('E', "Rename"),
                 ('D', "Delete"),
+                ('M', "Actions"),
                 ('b', "Hide"),
                 ('/', "Find"),
                 ('?', "Help"),
