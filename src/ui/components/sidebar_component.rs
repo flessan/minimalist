@@ -230,7 +230,7 @@ impl SidebarComponent {
     }
 
     fn navigate_to_index(&mut self, index: usize) -> Action {
-        let Some(selection) = self.items.get(index).and_then(SidebarItem::get_selection) else {
+        let Some(selection) = self.items.get(index).and_then(|item| item.get_selection()) else {
             return Action::None;
         };
         self.list_state.select(Some(index));
