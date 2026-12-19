@@ -686,17 +686,28 @@ impl Component for TaskListComponent {
             };
             List::new(vec![RatatuiListItem::new(empty_message)])
         } else {
+            let selected = self.logical_to_physical_index(self.selected_index);
             List::new(
-                self.items.iter().skip(self.list_state.offset()).take(height).map(|item| {
-                    if let TaskListItemType::Task(row) = item {
-                        if self.pending.get(&row.task.uuid) == Some(&true) {
-                            let mut checked = row.clone();
-                            checked.task.is_completed = true;
-                            return TaskListItemType::Task(checked).render(false, &self.display_config, &self.theme);
+                self.items
+                    .iter()
+                    .enumerate()
+                    .skip(self.list_state.offset())
+                    .take(height)
+                    .map(|(index, item)| {
+                        let is_selected = selected == Some(index);
+                        if let TaskListItemType::Task(row) = item {
+                            if self.pending.get(&row.task.uuid) == Some(&true) {
+                                let mut checked = row.clone();
+                                checked.task.is_completed = true;
+                                return TaskListItemType::Task(checked).render(
+                                    is_selected,
+                                    &self.display_config,
+                                    &self.theme,
+                                );
+                            }
                         }
-                    }
-                    item.render(false, &self.display_config, &self.theme)
-                }),
+                        item.render(is_selected, &self.display_config, &self.theme)
+                    }),
             )
             .highlight_symbol(if self.display_config.plain_icons { ">" } else { "▌" })
             .highlight_spacing(ratatui::widgets::HighlightSpacing::Always)
