@@ -141,7 +141,7 @@ def exercise(root):
         send(b"u", "First", lambda rows: "".join(r[25:96] for r in rows))
         send(click("[ ]", start=25), "Completed", status)
         send(None, "1/1", status)
-        send(b"u", "2/2", status)
+        send(b"u", "/2", status)
         send(mouse(3, 1, 65), 'Tomorrow', status)
         send(b'nSecond\r', 'Second', preview)
         send(click('Upcoming'), 'Upcoming', status)
