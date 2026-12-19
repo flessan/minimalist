@@ -735,7 +735,6 @@ impl Component for TaskListComponent {
             .highlight_spacing(ratatui::widgets::HighlightSpacing::Always)
             .highlight_style(
                 Style::default()
-                    .fg(self.theme.text)
                     .bg(if self.focused && self.strong_selection {
                         self.theme.selection_bg
                     } else {
