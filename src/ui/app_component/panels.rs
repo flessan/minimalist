@@ -449,10 +449,9 @@ impl AppComponent {
         if click {
             if let Some(&(_, c)) = self.workspace.footer.iter().find(|(r, _)| r.contains(point)) {
                 if c == '\t' {
-                    self.workspace.cycle(false);
-                    return Action::None;
+                    return self.key(KeyEvent::new(Key::Tab, KeyModifiers::NONE));
                 }
-                return self.command(Key::Char(c));
+                return self.key(KeyEvent::new(Key::Char(c), KeyModifiers::NONE));
             }
         }
         if right {
