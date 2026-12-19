@@ -234,9 +234,7 @@ impl SidebarComponent {
             return Action::None;
         }
         let index = index.min(self.items.len().saturating_sub(1));
-        let selectable = |position: usize| {
-            self.items.get(position).is_some_and(|item| item.is_selectable())
-        };
+        let selectable = |position: usize| self.items.get(position).is_some_and(|item| item.is_selectable());
         let target = if selectable(index) {
             Some(index)
         } else if forward {
