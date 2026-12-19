@@ -1,10 +1,10 @@
 # Account, settings and integrations
 
-Click the initials in the upper-right corner, or press `,`. Menu entries and global commands use the same action dispatcher. Uppercase letters are intentional. Press one key at a time, not both together.
+Click the initials in the upper-right corner, or press `m`. The menu is fully keyboard navigable with Up/Down or `j/k`, Enter to open an item, and Esc to close. Existing preference files that still bind the menu to `,` remain supported. Menu entries and global commands use the same action dispatcher. Uppercase letters are intentional. Press one key at a time, not both together.
 
 | Command | Default |
 | --- | --- |
-| Account menu | `,` |
+| Account menu | `m` |
 | Profile and status | `O P` |
 | Settings | `O S` |
 | Workspaces / Add a team | `O W` |
