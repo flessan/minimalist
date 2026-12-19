@@ -215,7 +215,7 @@ fn label_badge_obeys_display_switch() {
         assert!(selected.modifier.contains(Modifier::BOLD));
     }
 }
- 
+
 #[test]
 fn task_list_supports_home_end_and_page_navigation() {
     let project_uuid = Uuid::new_v4();
