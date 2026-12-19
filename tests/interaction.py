@@ -87,6 +87,29 @@ def exercise(root):
                 return mouse(x, y, button)
         raise AssertionError(f'No mouse target: {text}')
 
+    def click_in_tasks(text, button=0):
+        # Keep task-row clicks inside the Tasks pane; the same title is also
+        # rendered earlier in the Details pane.
+        for y, line in enumerate(rows_now()):
+            x = line.find(text, 26, 97)
+            if x >= 0:
+                return mouse(x, y, button)
+        raise AssertionError(f'No task-row mouse target: {text}')
+
+    def click_menu(text):
+        # Resolve the option relative to the Actions popup, not the contextual
+        # footer which can contain the same label (for example, "Edit").
+        rows = rows_now()
+        for title_y, line in enumerate(rows):
+            title_x = line.find('Actions')
+            if title_x < 0:
+                continue
+            for y in range(title_y + 1, min(title_y + 8, height)):
+                x = rows[y].find(text, title_x)
+                if title_x <= x < title_x + 32:
+                    return mouse(x, y)
+        raise AssertionError(f'No Actions menu target: {text}')
+
     def preview(rows):
         return '\n'.join(r[-35:] for r in rows)
 
@@ -105,8 +128,8 @@ def exercise(root):
         send(click('› Project'), '› Inbox', form)
         send(b'First', 'First', form)
         send(click('Enter · Save'), 'First', preview)
-        send(click('First', 2, 26), 'Actions')
-        send(click('Edit', start=32), 'Edit Task')
+        send(click_in_tasks('First', 2), 'Actions')
+        send(click_menu('Edit'), 'Edit Task')
         send(click('Esc · Cancel'), 'First', preview)
         send(mouse(35, 2), '#Project', preview)
         send(mouse(27, 2, 65), 'First', preview)
