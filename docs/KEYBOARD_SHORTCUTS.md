@@ -10,6 +10,9 @@ This document lists all available keyboard shortcuts and TUI controls.
 - **Click** a footer action to invoke it; click a search result to reveal its project and task.
 
 - **`j/k`** or **`↓/↑`** Move in focused panel or scroll details
+- **Home / End** Jump to the first / last task in the focused task list
+- **PageUp / PageDown** Move by one visible page with a one-row overlap
+- **Ctrl+U / Ctrl+D** Move half a page up / down in the task list
 - **`J/K`** Navigate between sidebar entries (down/up)
 - **`H`** Collapse the folder under the sidebar cursor
 - **`L`** Expand the folder under the sidebar cursor
@@ -17,7 +20,8 @@ This document lists all available keyboard shortcuts and TUI controls.
 
 ## Task Management
 
-- **Space**, **x** or a checkbox click: complete the selected task. **u** reopens the last task completed in this session.
+- **Space**, **x** or **c**: complete the selected task; **u** reopens the last task completed in this session.
+- **`a`** or **`n`**: create a task in the current context.
 - **Enter** expands or closes task details. When navigation has focus it returns to the list.
 - **z** cycles layouts, **i** toggles the inspector. **+**/**-** adjust the focused split. **0** resets layout and **S** saves it separately from config.toml.
 - **[** / **]** cycle focus. Alt+Up/Down select master/inspector in master-stack mode.

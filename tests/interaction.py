@@ -207,10 +207,17 @@ def exercise(root):
         send(b'\x10', 'Plain text')
         send(click('Print'), 'Print this view')
         send(click('Confirm'), 'lp failed')
-        send(click('Plain text'), 'Saved ')
-        assert 'Task' in next(root.rglob('tasks-*.txt')).read_text()
-        send(click('Markdown'), 'Saved ')
-        assert 'Task' in next(root.rglob('tasks-*.md')).read_text()
+        before_txt = set(root.rglob('tasks-*.txt'))
+        send(click('Plain text'), 'PLAIN_TEXT_EXPORT_CREATED',
+             lambda rows: 'PLAIN_TEXT_EXPORT_CREATED' if set(root.rglob('tasks-*.txt')) - before_txt else '')
+        new_txt = set(root.rglob('tasks-*.txt')) - before_txt
+        assert len(new_txt) == 1 and 'Task' in next(iter(new_txt)).read_text()
+
+        before_md = set(root.rglob('tasks-*.md'))
+        send(click('Markdown'), 'MARKDOWN_EXPORT_CREATED',
+             lambda rows: 'MARKDOWN_EXPORT_CREATED' if set(root.rglob('tasks-*.md')) - before_md else '')
+        new_md = set(root.rglob('tasks-*.md')) - before_md
+        assert len(new_md) == 1 and 'Task' in next(iter(new_md)).read_text()
         close()
         send(b'OI', 'Ask ChatGPT')
         send(click('Ask ChatGPT'), 'Help me plan')

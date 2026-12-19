@@ -2,7 +2,8 @@
 use super::*;
 use crossterm::event::{KeyCode as Key, KeyModifiers, MouseButton, MouseEvent, MouseEventKind as Mouse};
 use ratatui::{
-    style::Style,
+    style::{Modifier, Style},
+    text::{Line, Span},
     widgets::{Block, Clear, Paragraph, Wrap},
 };
 
@@ -269,11 +270,22 @@ impl AppComponent {
         if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == Key::Char('c') {
             return Action::Quit;
         }
-        if let Key::Char(c) = key.code {
-            let Some(mapped) = self.config.keybindings.resolve(c) else {
-                return Action::None;
-            };
-            key.code = Key::Char(mapped);
+        // These are task-list navigation chords, not configurable single-key actions.
+        // Dispatch before canonical key remapping so Ctrl+U/Ctrl+D retain their modifiers.
+        if key.modifiers.contains(KeyModifiers::CONTROL)
+            && matches!(key.code, Key::Char('u' | 'd'))
+        {
+            return self.task_list.handle_key_events(key);
+        }
+        if !key.modifiers.contains(KeyModifiers::CONTROL)
+            && !key.modifiers.contains(KeyModifiers::ALT)
+        {
+            if let Key::Char(c) = key.code {
+                let Some(mapped) = self.config.keybindings.resolve(c) else {
+                    return Action::None;
+                };
+                key.code = Key::Char(mapped);
+            }
         }
         if self.config.ui.layout == "master-stack"
             && !self.workspace.single
@@ -688,11 +700,14 @@ impl AppComponent {
                 ("Todoist", theme.info)
             };
             f.render_widget(
-                Paragraph::new(format!(
-                    " {label}  |  {}  ·  {} tasks",
-                    self.view_name(),
-                    self.state.tasks.len()
-                ))
+                {
+                    let (position, total) = self.task_list.selection_stats();
+                    let progress = position.map_or_else(
+                        || format!("{total} tasks"),
+                        |current| format!("{current}/{total}"),
+                    );
+                    Paragraph::new(format!(" {label}  |  {}  ·  {progress}", self.view_name()))
+                }
                 .style(Style::default().fg(color).bg(theme.selection_bg)),
                 bar,
             );
@@ -750,36 +765,52 @@ impl AppComponent {
         let entries: &[(char, &str)] = if self.workspace.focus == Pane::Sidebar {
             &[
                 ('A', "Project"),
-                ('E', "Edit"),
-                ('m', "Menu"),
+                ('E', "Rename"),
+                ('D', "Delete"),
+                ('m', "Actions"),
                 ('b', "Hide"),
-                ('/', "Search"),
+                ('/', "Find"),
                 ('?', "Help"),
             ]
         } else {
             &[
-                ('a', "Add"),
+                ('a', "New"),
                 ('x', "Done"),
                 ('u', "Undo"),
                 ('e', "Edit"),
-                ('m', "Menu"),
-                ('v', "Detail"),
-                ('/', "Search"),
+                ('d', "Delete"),
+                ('p', "Priority"),
+                ('m', "Actions"),
+                ('/', "Find"),
                 ('?', "Help"),
-                ('q', "Quit"),
             ]
         };
+        let theme = &self.config.theme;
         let mut x = row.x;
         for &(key, name) in entries {
-            let label = format!(" {} {name}  ", self.config.keybindings.key(key));
-            let width = label.len() as u16;
+            let shortcut = self.config.keybindings.key(key).to_string();
+            let key_width = shortcut.chars().count() as u16 + 2;
+            let label_width = name.chars().count() as u16 + 3;
+            let width = key_width + label_width;
             if x + width > row.right() {
                 break;
             }
             let hit = Rect::new(x, row.y, width, 1);
             self.workspace.footer.push((hit, key));
             f.render_widget(
-                Paragraph::new(label).style(Style::default().fg(self.config.theme.info)),
+                Paragraph::new(Line::from(vec![
+                    Span::styled(
+                        format!(" {shortcut} "),
+                        Style::default()
+                            .fg(theme.text)
+                            .bg(theme.accent)
+                            .add_modifier(Modifier::BOLD),
+                    ),
+                    Span::styled(
+                        format!(" {name}  "),
+                        Style::default().fg(theme.text_muted),
+                    ),
+                ])),
                 hit,
             );
             x += width;
@@ -787,7 +818,19 @@ impl AppComponent {
         if x + 10 <= row.right() {
             let target = Rect::new(x, row.y, 10, 1);
             self.workspace.footer.push((target, '\t'));
-            f.render_widget(Paragraph::new("Tab panels"), target);
+            f.render_widget(
+                Paragraph::new("Tab panels").style(Style::default().fg(theme.accent)),
+                target,
+            );
+            x += 10;
+        }
+        let navigation = "j/k move · Home/End jump · PgUp/PgDn page";
+        if x + navigation.chars().count() as u16 <= row.right() {
+            let target = Rect::new(x, row.y, navigation.chars().count() as u16, 1);
+            f.render_widget(
+                Paragraph::new(navigation).style(Style::default().fg(theme.text_muted)),
+                target,
+            );
         }
     }
 }
