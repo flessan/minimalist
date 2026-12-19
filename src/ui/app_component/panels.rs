@@ -365,9 +365,11 @@ impl AppComponent {
             self.workspace.focus = Pane::Tasks;
             return Action::None;
         }
-        let action = self.sidebar.handle_key_events(key);
-        if !matches!(action, Action::None) {
-            return action;
+        if self.workspace.focus == Pane::Sidebar {
+            let action = self.sidebar.handle_key_events(key);
+            if !matches!(action, Action::None) {
+                return action;
+            }
         }
         self.command(key.code)
     }
