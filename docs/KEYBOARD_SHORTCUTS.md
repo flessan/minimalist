@@ -7,7 +7,7 @@ This document lists all available keyboard shortcuts and TUI controls.
 - **Tab / Shift+Tab** or **Left / Right** Cycle visible panels outside dialogs
 - **Alt+H/J/K/L** or **Alt+Arrow keys** Move focus to the adjacent tiled pane; a direction without a neighbor does nothing
 - **v** Toggle full details; Esc returns to the list
-- **M** or **right click** Open the contextual task action menu. Choose with arrows and Enter, or click a row.
+- **M** or **right click** Open the contextual action menu for the focused pane (tasks or sidebar). Choose with arrows and Enter, or click a row.
 - **Click** a footer action to invoke it; click `Tab panels` to cycle pane focus; click a search result to reveal its project and task.
 
 - **`j/k`** or **`↓/↑`** Move in focused panel or scroll details
