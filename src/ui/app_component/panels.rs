@@ -448,7 +448,7 @@ impl AppComponent {
         }
         if click {
             if let Some(&(_, c)) = self.workspace.footer.iter().find(|(r, _)| r.contains(point)) {
-                if c == '\\t' {
+                if c == '\t' {
                     self.workspace.cycle(false);
                     return Action::None;
                 }
@@ -853,7 +853,7 @@ impl AppComponent {
         }
         if x.saturating_add(tab_width) <= row.right() {
             let target = Rect::new(x, row.y, tab_width, 1);
-            self.workspace.footer.push((target, '\\t'));
+            self.workspace.footer.push((target, '\t'));
             f.render_widget(
                 Paragraph::new(" Tab panels ").style(Style::default().fg(self.config.theme.accent)),
                 target,
