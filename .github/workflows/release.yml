@@ -17,9 +17,9 @@ jobs:
     name: Build signed Arch packages
     runs-on: ubuntu-latest
     container: archlinux:base-devel
+    timeout-minutes: 60
     env:
       PACMAN_SIGNING_KEY_ID: ${{ vars.PACMAN_SIGNING_KEY_ID }}
-      PACMAN_SIGNING_PRIVATE_KEY: ${{ secrets.PACMAN_SIGNING_PRIVATE_KEY }}
     steps:
       - name: Install Arch build tools
         run: pacman -Syu --noconfirm --needed base-devel git rust gnupg ca-certificates zstd
@@ -47,6 +47,8 @@ jobs:
 
       - name: Import dedicated repository signing key
         shell: bash
+        env:
+          PACMAN_SIGNING_PRIVATE_KEY: ${{ secrets.PACMAN_SIGNING_PRIVATE_KEY }}
         run: |
           set -Eeuo pipefail
           printf '%s\n' "$PACMAN_SIGNING_PRIVATE_KEY" | gpg --batch --import >/dev/null
@@ -152,6 +154,7 @@ jobs:
     name: Publish GitHub Release
     runs-on: ubuntu-latest
     needs: build
+    timeout-minutes: 10
     permissions:
       contents: write
     steps:
@@ -175,6 +178,7 @@ jobs:
     name: Deploy signed Pacman repository
     runs-on: ubuntu-latest
     needs: build
+    timeout-minutes: 10
     permissions:
       contents: read
       pages: write
@@ -203,6 +207,7 @@ jobs:
     runs-on: ubuntu-latest
     container: archlinux:base-devel
     needs: [build, github-release]
+    timeout-minutes: 30
     steps:
       - name: Install Arch packaging tools
         run: pacman -Syu --noconfirm --needed base-devel libarchive ca-certificates
@@ -238,10 +243,10 @@ jobs:
     name: Publish minimalist-bin to AUR
     runs-on: ubuntu-latest
     needs: [build, github-release, validate-aur]
+    timeout-minutes: 10
     permissions:
       contents: read
     env:
-      AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
       AUR_COMMIT_NAME: ${{ vars.AUR_COMMIT_NAME }}
       AUR_COMMIT_EMAIL: ${{ vars.AUR_COMMIT_EMAIL }}
     steps:
@@ -253,6 +258,8 @@ jobs:
 
       - name: Validate AUR credentials
         shell: bash
+        env:
+          AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
         run: |
           set -Eeuo pipefail
           test -n "$AUR_SSH_PRIVATE_KEY"
@@ -261,6 +268,8 @@ jobs:
 
       - name: Configure pinned AUR SSH host and deploy key
         shell: bash
+        env:
+          AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
         run: |
           set -Eeuo pipefail
           install -d -m 700 "$HOME/.ssh"
