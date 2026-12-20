@@ -4,31 +4,30 @@ Klien Todoist berbasis terminal untuk Linux. Minimalist memakai Rust, Ratatui, C
 
 ## Instalasi Arch Linux dan turunannya
 
-### Rekomendasi: unduh paket tanpa kompilasi
+### Rekomendasi: repository binary resmi
 
-1. Buka [CI Minimalist](https://github.com/flessan/minimalist/actions/workflows/ci.yml), pilih run **push** untuk commit yang kamu inginkan di branch pengembangan. Pastikan job **Arch Linux package** dan **Test (ubuntu-latest, stable)** lulus. Login GitHub untuk mengunduh artifact.
-2. Di **Artifacts**, unduh `minimalist-arch-x86_64-<commit>` untuk CachyOS/Arch x86-64. Ekstrak ZIP ke folder kosong dan buka terminal di sana.
-3. Periksa checksum dan instal. Jika sudah ada versi hasil `makepkg`, pacman akan mengganti paket dengan nama yang sama. Tutup aplikasi lama sebelum menjalankannya lagi.
+Minimalist menyediakan repository pacman bertanda tangan. GitHub Actions membangun paket di runner Arch Linux dan menerbitkannya melalui GitHub Pages. Setelah repository ditambahkan sekali, instal dan perbarui seperti paket biasa:
 
 ```sh
-sha256sum -c SHA256SUMS
-sudo pacman -U ./minimalist-*.pkg.tar.zst
-minimalist --version
+yay -S minimalist
+yay -Syu
 ```
 
-Atau, dengan GitHub CLI yang sudah login, ganti `RUN_ID` dengan angka di URL run:
+Lihat [panduan distribusi](docs/DISTRIBUTION.md) untuk impor kunci, konfigurasi `/etc/pacman.conf`, setup GitHub Pages, serta proses release. Tidak perlu memasang Rust/Cargo atau menjalankan `makepkg` di laptop untuk jalur ini.
+
+### Alternatif: AUR binary
+
+Workflow release juga menerbitkan recipe AUR `minimalist-bin`. Package ini mengambil binary yang sama dari GitHub Releases, memverifikasi SHA-256, dan tidak mengompilasi Rust di perangkat pengguna:
 
 ```sh
-gh run download RUN_ID -R flessan/minimalist -p 'minimalist-arch-x86_64-*' -D minimalist-download
-cd minimalist-download
-sha256sum -c SHA256SUMS && sudo pacman -U ./minimalist-*.pkg.tar.zst
+yay -S minimalist-bin
 ```
 
-Checksum memeriksa kerusakan unduhan, bukan tanda tangan. Gunakan run dari fork dan commit yang dipercaya. Artifact disimpan 14 hari. Artifact `minimalist-linux-x86_64-<commit>` berisi binary saja, tanpa launcher; setelah ekstraksi gunakan `chmod +x minimalist`. Paket Arch tidak memerlukan Rust atau Cargo di laptop.
+AUR memerlukan akhiran `-bin` untuk prebuilt deliverables saat source tersedia. AUR menyimpan recipe, bukan binary package.
 
-### Alternatif: kompilasi lokal (beban CPU tinggi)
+### Pengembangan: kompilasi lokal
 
-Gunakan checkout fork ini, **bukan** paket AUR upstream. Jalankan `makepkg` sebagai pengguna biasa. Jangan gunakan `sudo makepkg`.
+Untuk mengembangkan source, gunakan:
 
 ```sh
 sudo pacman -Syu --needed base-devel git rust
@@ -38,22 +37,7 @@ cd minimalist
 minimalist --version
 ```
 
-PKGBUILD membangun checkout lokal dua tingkat di atasnya, termasuk perubahan yang belum di-commit. Jalankan dari `packaging/arch`, bukan root: `makepkg -C` membersihkan direktori `src` milik paket. Jika sudah memakai `rustup`, gunakan toolchain di `rust-toolchain.toml` alih-alih memasang dua penyedia Rust. Untuk membangun ulang versi yang sama tambahkan `-f`.
-
-Pacman mengelola `/usr/bin/minimalist`, `/usr/bin/minimalist-launch`, dokumentasi dan lisensi. Rust/Cargo hanya untuk build, bukan runtime. Jalankan `sudo pacman -R minimalist` setelah menonaktifkan autostart untuk menghapus paket. File pribadi di direktori XDG tidak dihapus.
-
-### Build tanpa paket
-
-Dengan Rust ≥1.94, Cargo dan compiler C:
-
-```sh
-cargo build --release --locked
-./target/release/minimalist --help
-install -Dm755 target/release/minimalist "$HOME/.local/bin/minimalist"
-install -Dm755 packaging/minimalist-launch "$HOME/.local/bin/minimalist-launch"
-```
-
-Pastikan `~/.local/bin` ada di `PATH` **sesi desktop**. Untuk uninstall manual, hapus hanya kedua file yang dipasang di sana.
+Jalankan `makepkg` sebagai pengguna biasa, bukan dengan `sudo`. Build lokal tidak diperlukan untuk pengguna repository binary.
 
 ## Autentikasi
 
