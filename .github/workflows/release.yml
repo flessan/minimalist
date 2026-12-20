@@ -179,10 +179,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -Eeuo pipefail
-          gh release create "$GITHUB_REF_NAME" dist/release/* \
-            --repo "$GITHUB_REPOSITORY" \
-            --title "Minimalist $GITHUB_REF_NAME" \
-            --generate-notes --verify-tag
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/release/* \
+              --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/release/* \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "Minimalist $GITHUB_REF_NAME" \
+              --generate-notes --verify-tag
+          fi
 
   publish-pacman-repository:
     name: Deploy signed Pacman repository
@@ -202,6 +207,9 @@ jobs:
         with:
           name: minimalist-release-bundle
           path: dist
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
 
       - name: Upload GitHub Pages artifact
         uses: actions/upload-pages-artifact@v4
@@ -242,8 +250,18 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
-          mapfile -t packages < <(find aur-validation -maxdepth 1 -type f -name "minimalist-bin-*.pkg.tar.zst")
-          test "${#packages[@]}" -eq 1
+          mapfile -t packages < <(
+            for package in aur-validation/*.pkg.tar.zst; do
+              [[ -f "$package" ]] || continue
+              package_name="$(pacman -Qp --print-format '%n' "$package")"
+              [[ "$package_name" == "minimalist-bin" ]] && printf '%s\\n' "$package"
+            done
+          )
+          if [[ "${#packages[@]}" -ne 1 ]]; then
+            printf 'Expected one minimalist-bin package, found %s.\n' "${#packages[@]}" >&2
+            printf '%s\n' "${packages[@]}" >&2
+            exit 1
+          fi
           pacman -U --noconfirm "${packages[0]}"
           minimalist --version
           minimalist --help >/dev/null
