@@ -8,6 +8,7 @@ url='https://github.com/flessan/minimalist'
 license=('MIT')
 depends=('bash' 'ca-certificates' 'gcc-libs' 'glibc' 'util-linux')
 makedepends=('libarchive')
+options=('!debug')
 provides=("minimalist=${pkgver}")
 conflicts=('minimalist')
 
