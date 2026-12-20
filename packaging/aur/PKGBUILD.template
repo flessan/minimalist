@@ -1,0 +1,20 @@
+# Prebuilt binary package published from flessan/minimalist GitHub Releases.
+pkgname=minimalist-bin
+pkgver=@PKGVER@
+pkgrel=@PKGREL@
+pkgdesc='Prebuilt terminal client for Todoist'
+arch=('x86_64')
+url='https://github.com/flessan/minimalist'
+license=('MIT')
+depends=('bash' 'ca-certificates' 'gcc-libs' 'glibc' 'util-linux')
+makedepends=('libarchive')
+provides=("minimalist=${pkgver}")
+conflicts=('minimalist')
+
+_archive="minimalist-${pkgver}-${pkgrel}-x86_64-root.tar.zst"
+source_x86_64=("${_archive}::https://github.com/flessan/minimalist/releases/download/v${pkgver}/${_archive}")
+sha256sums_x86_64=('@ROOT_SHA256@')
+
+package() {
+    bsdtar -xpf "$srcdir/$_archive" -C "$pkgdir"
+}
