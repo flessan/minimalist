@@ -21,13 +21,13 @@ jobs:
       PACMAN_SIGNING_KEY_ID: ${{ vars.PACMAN_SIGNING_KEY_ID }}
       PACMAN_SIGNING_PRIVATE_KEY: ${{ secrets.PACMAN_SIGNING_PRIVATE_KEY }}
     steps:
+      - name: Install Arch build tools
+        run: pacman -Syu --noconfirm --needed base-devel git rust gnupg ca-certificates zstd
+
       - name: Checkout tagged source
         uses: actions/checkout@v6
         with:
           fetch-depth: 0
-
-      - name: Install Arch build tools
-        run: pacman -Syu --noconfirm --needed base-devel git rust gnupg ca-certificates zstd
 
       - name: Validate release version and signing configuration
         shell: bash
