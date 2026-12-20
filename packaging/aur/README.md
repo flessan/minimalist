@@ -28,19 +28,16 @@ git push -u origin master
 ```
 
 The empty-repository warning during the initial clone is expected. The AUR
-accepts the recipe files, not the generated `.pkg.tar.zst` package.
+accepts the recipe files, not a generated `.pkg.tar.zst` package. No local
+`makepkg` build is needed to publish these files.
 
 ## Important: AUR installation behavior
 
 AUR distributes build recipes, not prebuilt binary packages. With the current
 source-based `PKGBUILD`, users installing with `yay -S minimalist` will
 compile the Rust application on their own machine. GitHub Actions builds and
-tests the recipe for validation, but that does not turn the AUR entry into a
-binary repository.
-
-The CI workflow also uploads a prebuilt test package artifact for convenient
-manual installation. That artifact is separate from the AUR upload and is
-retained for 14 days.
+tests the recipe on an Arch Linux runner for validation; it does not turn the
+AUR entry into a binary repository.
 
 ## Updating the package
 
