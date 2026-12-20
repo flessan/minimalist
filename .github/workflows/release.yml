@@ -206,10 +206,46 @@ jobs:
         id: deployment
         uses: actions/deploy-pages@v4
 
+  validate-aur:
+    name: Build and smoke-test generated AUR package
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    needs: [build, github-release]
+    steps:
+      - name: Install Arch packaging tools
+        run: pacman -Syu --noconfirm --needed base-devel libarchive ca-certificates
+
+      - name: Download generated AUR recipe
+        uses: actions/download-artifact@v4
+        with:
+          name: minimalist-release-bundle
+          path: dist
+
+      - name: Build AUR package from published release asset
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          mkdir -p aur-validation
+          cp dist/aur/PKGBUILD dist/aur/.SRCINFO aur-validation/
+          useradd --create-home builder
+          chown -R builder:builder "$GITHUB_WORKSPACE"
+          su builder -s /bin/bash -c "cd '$GITHUB_WORKSPACE/aur-validation' && makepkg --cleanbuild --noconfirm"
+
+      - name: Install and smoke-test AUR binary package
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          mapfile -t packages < <(find aur-validation -maxdepth 1 -type f -name "minimalist-bin-*.pkg.tar.zst")
+          test "${#packages[@]}" -eq 1
+          pacman -U --noconfirm "${packages[0]}"
+          minimalist --version
+          minimalist --help >/dev/null
+          test -x /usr/bin/minimalist-launch
+
   publish-aur:
     name: Publish minimalist-bin to AUR
     runs-on: ubuntu-latest
-    needs: [build, github-release]
+    needs: [build, github-release, validate-aur]
     permissions:
       contents: read
     env:
