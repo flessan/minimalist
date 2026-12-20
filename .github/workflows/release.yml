@@ -42,7 +42,6 @@ jobs:
           test "$VERSION" = "$PKG_VERSION"
           test -n "$PKG_RELEASE"
           test -n "$PACMAN_SIGNING_KEY_ID"
-          test -n "$PACMAN_SIGNING_PRIVATE_KEY"
           printf 'VERSION=%s\nPKGREL=%s\n' "$VERSION" "$PKG_RELEASE" >> "$GITHUB_ENV"
 
       - name: Import dedicated repository signing key
