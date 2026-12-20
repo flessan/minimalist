@@ -1,0 +1,269 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build signed Arch packages
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    env:
+      PACMAN_SIGNING_KEY_ID: ${{ vars.PACMAN_SIGNING_KEY_ID }}
+      PACMAN_SIGNING_PRIVATE_KEY: ${{ secrets.PACMAN_SIGNING_PRIVATE_KEY }}
+    steps:
+      - name: Checkout tagged source
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Install Arch build tools
+        run: pacman -Syu --noconfirm --needed base-devel git rust gnupg ca-certificates zstd
+
+      - name: Validate release version and signing configuration
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          VERSION="$(printf '%s' "$GITHUB_REF_NAME" | sed 's/^v//')"
+          CARGO_VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n1)"
+          PKG_VERSION="$(sed -n 's/^pkgver=//p' packaging/arch/PKGBUILD | head -n1)"
+          PKG_RELEASE="$(sed -n 's/^pkgrel=//p' packaging/arch/PKGBUILD | head -n1)"
+          test -n "$VERSION"
+          test "$VERSION" = "$CARGO_VERSION"
+          test "$VERSION" = "$PKG_VERSION"
+          test -n "$PKG_RELEASE"
+          test -n "$PACMAN_SIGNING_KEY_ID"
+          test -n "$PACMAN_SIGNING_PRIVATE_KEY"
+          printf 'VERSION=%s\nPKGREL=%s\n' "$VERSION" "$PKG_RELEASE" >> "$GITHUB_ENV"
+
+      - name: Import dedicated repository signing key
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          printf '%s\n' "$PACMAN_SIGNING_PRIVATE_KEY" | gpg --batch --import >/dev/null
+          gpg --batch --list-secret-keys "$PACMAN_SIGNING_KEY_ID" >/dev/null
+
+      - name: Build and test package as an unprivileged user
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          useradd --create-home builder
+          chown -R builder:builder "$GITHUB_WORKSPACE"
+          su builder -s /bin/bash -c "cd '$GITHUB_WORKSPACE/packaging/arch' && makepkg --cleanbuild --noconfirm"
+
+      - name: Install and smoke-test package
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          mapfile -t packages < <(find "$GITHUB_WORKSPACE/packaging/arch" -maxdepth 1 -type f -name "minimalist-$VERSION-$PKGREL-x86_64.pkg.tar.zst")
+          test "${#packages[@]}" -eq 1
+          pacman -U --noconfirm "${packages[0]}"
+          minimalist --version
+          minimalist --help >/dev/null
+          test -x /usr/bin/minimalist-launch
+          printf 'PACKAGE_FILE=%s\n' "${packages[0]}" >> "$GITHUB_ENV"
+
+      - name: Assemble signed repository, release assets, and AUR metadata
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          DIST="$GITHUB_WORKSPACE/dist"
+          RELEASE="$DIST/release"
+          REPO="$DIST/public/repo/x86_64"
+          ROOTFS="$DIST/rootfs"
+          AUR="$DIST/aur"
+          mkdir -p "$RELEASE" "$REPO" "$ROOTFS" "$AUR"
+
+          PACKAGE_NAME="$(basename "$PACKAGE_FILE")"
+          cp "$PACKAGE_FILE" "$REPO/$PACKAGE_NAME"
+          gpg --batch --yes --local-user "$PACMAN_SIGNING_KEY_ID" \
+            --detach-sign --output "$REPO/$PACKAGE_NAME.sig" "$REPO/$PACKAGE_NAME"
+          gpg --batch --verify "$REPO/$PACKAGE_NAME.sig" "$REPO/$PACKAGE_NAME"
+
+          repo-add --sign --key "$PACMAN_SIGNING_KEY_ID" \
+            "$REPO/minimalist.db.tar.gz" "$REPO/$PACKAGE_NAME"
+
+          for kind in db files; do
+            alias="$REPO/minimalist.$kind"
+            archive="$REPO/minimalist.$kind.tar.gz"
+            if [[ -e "$alias" ]]; then
+              cp -L "$alias" "$alias.copy"
+              mv "$alias.copy" "$alias"
+            else
+              cp "$archive" "$alias"
+            fi
+            if [[ -f "$archive.sig" ]]; then
+              cp "$archive.sig" "$alias.sig"
+            fi
+          done
+          gpg --batch --verify "$REPO/minimalist.db.tar.gz.sig" "$REPO/minimalist.db.tar.gz"
+
+          gpg --armor --export "$PACMAN_SIGNING_KEY_ID" > "$DIST/public/minimalist.gpg"
+          cp "$DIST/public/minimalist.gpg" "$RELEASE/minimalist.gpg"
+
+          bsdtar -xpf "$PACKAGE_FILE" -C "$ROOTFS"
+          ROOTFS_NAME="minimalist-$VERSION-$PKGREL-x86_64-root.tar.zst"
+          tar --zstd -cf "$RELEASE/$ROOTFS_NAME" -C "$ROOTFS" usr
+          cp "$PACKAGE_FILE" "$RELEASE/$PACKAGE_NAME"
+          cp "$REPO/$PACKAGE_NAME.sig" "$RELEASE/$PACKAGE_NAME.sig"
+          (cd "$RELEASE" && sha256sum "$PACKAGE_NAME" "$ROOTFS_NAME" minimalist.gpg > SHA256SUMS)
+
+          ROOTFS_SHA="$(sha256sum "$RELEASE/$ROOTFS_NAME" | awk '{print $1}')"
+          sed \
+            -e "s|@PKGVER@|$VERSION|g" \
+            -e "s|@PKGREL@|$PKGREL|g" \
+            -e "s|@ROOT_SHA256@|$ROOTFS_SHA|g" \
+            "$GITHUB_WORKSPACE/packaging/aur/PKGBUILD.template" > "$AUR/PKGBUILD"
+          chown -R builder:builder "$AUR"
+          su builder -s /bin/bash -c "cd '$AUR' && makepkg --printsrcinfo > .SRCINFO"
+          grep -q '^pkgbase = minimalist-bin$' "$AUR/.SRCINFO"
+          grep -q "pkgver = $VERSION" "$AUR/.SRCINFO"
+
+          cat > "$DIST/public/index.html" <<'HTML'
+          <!doctype html>
+          <html lang="en">
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width,initial-scale=1">
+          <title>Minimalist Pacman Repository</title>
+          <h1>Minimalist Pacman Repository</h1>
+          <p>Signed Arch Linux packages for the Minimalist Todoist TUI.</p>
+          <p>Repository: <code>[minimalist]</code></p>
+          <p>Server: <code>https://flessan.github.io/minimalist/repo/$arch</code></p>
+          <p>Import <a href="minimalist.gpg">the repository signing key</a> before enabling the repository.</p>
+          </html>
+          HTML
+          touch "$DIST/public/.nojekyll"
+
+      - name: Upload release bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: minimalist-release-bundle
+          path: dist/
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 14
+
+  github-release:
+    name: Publish GitHub Release
+    runs-on: ubuntu-latest
+    needs: build
+    permissions:
+      contents: write
+    steps:
+      - name: Download release bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: minimalist-release-bundle
+          path: dist
+
+      - name: Create or update GitHub Release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -Eeuo pipefail
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/release/* --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/release/* \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "Minimalist $GITHUB_REF_NAME" \
+              --generate-notes --verify-tag
+          fi
+
+  publish-pacman-repository:
+    name: Deploy signed Pacman repository
+    runs-on: ubuntu-latest
+    needs: build
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Download repository bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: minimalist-release-bundle
+          path: dist
+
+      - name: Upload GitHub Pages artifact
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: dist/public
+
+      - name: Deploy GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+  publish-aur:
+    name: Publish minimalist-bin to AUR
+    runs-on: ubuntu-latest
+    needs: [build, github-release]
+    permissions:
+      contents: read
+    env:
+      AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+      AUR_COMMIT_NAME: ${{ vars.AUR_COMMIT_NAME }}
+      AUR_COMMIT_EMAIL: ${{ vars.AUR_COMMIT_EMAIL }}
+    steps:
+      - name: Download generated AUR recipe
+        uses: actions/download-artifact@v4
+        with:
+          name: minimalist-release-bundle
+          path: dist
+
+      - name: Validate AUR credentials
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          test -n "$AUR_SSH_PRIVATE_KEY"
+          test -n "$AUR_COMMIT_NAME"
+          test -n "$AUR_COMMIT_EMAIL"
+
+      - name: Configure pinned AUR SSH host and deploy key
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          install -d -m 700 "$HOME/.ssh"
+          printf '%s\n' "$AUR_SSH_PRIVATE_KEY" > "$HOME/.ssh/aur"
+          chmod 600 "$HOME/.ssh/aur"
+          ssh-keygen -y -f "$HOME/.ssh/aur" >/dev/null
+
+          ssh-keyscan -T 15 -t ed25519 aur.archlinux.org 2>/dev/null > "$HOME/.ssh/known_hosts"
+          ACTUAL_FINGERPRINT="$(ssh-keygen -lf "$HOME/.ssh/known_hosts" -E sha256 | awk '{print $2}')"
+          EXPECTED_FINGERPRINT="SHA256:RFzBCUItH9LZS0cKB5UE6ceAYhBD5C8GeOBip8Z11+4"
+          test "$ACTUAL_FINGERPRINT" = "$EXPECTED_FINGERPRINT"
+          chmod 600 "$HOME/.ssh/known_hosts"
+
+      - name: Push PKGBUILD and .SRCINFO to AUR
+        shell: bash
+        env:
+          GIT_SSH_COMMAND: ssh -i $HOME/.ssh/aur -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$HOME/.ssh/known_hosts -o HostKeyAlgorithms=ssh-ed25519
+        run: |
+          set -Eeuo pipefail
+          git -c init.defaultBranch=master clone ssh://aur@aur.archlinux.org/minimalist-bin.git aur-repo
+          cp dist/aur/PKGBUILD dist/aur/.SRCINFO aur-repo/
+          git -C aur-repo config user.name "$AUR_COMMIT_NAME"
+          git -C aur-repo config user.email "$AUR_COMMIT_EMAIL"
+          git -C aur-repo add PKGBUILD .SRCINFO
+          if git -C aur-repo diff --cached --quiet; then
+            echo "AUR recipe is already up to date."
+          else
+            git -C aur-repo commit -m "Update to $GITHUB_REF_NAME"
+            git -C aur-repo push origin master
+          fi
+
+      - name: Remove temporary SSH credentials
+        if: always()
+        run: rm -rf "$HOME/.ssh"
