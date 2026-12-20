@@ -92,19 +92,15 @@ jobs:
           repo-add --sign --key "$PACMAN_SIGNING_KEY_ID" \
             "$REPO/minimalist.db.tar.gz" "$REPO/$PACKAGE_NAME"
 
-          for kind in db files; do
-            alias="$REPO/minimalist.$kind"
-            archive="$REPO/minimalist.$kind.tar.gz"
-            if [[ -e "$alias" ]]; then
-              cp -L "$alias" "$alias.copy"
-              mv "$alias.copy" "$alias"
-            else
-              cp "$archive" "$alias"
-            fi
-            if [[ -f "$archive.sig" ]]; then
-              cp "$archive.sig" "$alias.sig"
-            fi
-          done
+          while IFS= read -r -d '' link; do
+            cp -L "$link" "$link.copy"
+            rm "$link"
+            mv "$link.copy" "$link"
+          done < <(find "$REPO" -maxdepth 1 -type l -print0)
+          test -s "$REPO/minimalist.db"
+          test -s "$REPO/minimalist.db.sig"
+          test -s "$REPO/minimalist.files"
+          test -s "$REPO/minimalist.files.sig"
           gpg --batch --verify "$REPO/minimalist.db.tar.gz.sig" "$REPO/minimalist.db.tar.gz"
 
           gpg --armor --export "$PACMAN_SIGNING_KEY_ID" > "$DIST/public/minimalist.gpg"
@@ -170,14 +166,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -Eeuo pipefail
-          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" dist/release/* --repo "$GITHUB_REPOSITORY" --clobber
-          else
-            gh release create "$GITHUB_REF_NAME" dist/release/* \
-              --repo "$GITHUB_REPOSITORY" \
-              --title "Minimalist $GITHUB_REF_NAME" \
-              --generate-notes --verify-tag
-          fi
+          gh release create "$GITHUB_REF_NAME" dist/release/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Minimalist $GITHUB_REF_NAME" \
+            --generate-notes --verify-tag
 
   publish-pacman-repository:
     name: Deploy signed Pacman repository
