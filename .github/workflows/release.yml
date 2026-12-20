@@ -254,7 +254,7 @@ jobs:
             for package in aur-validation/*.pkg.tar.zst; do
               [[ -f "$package" ]] || continue
               package_name="$(pacman -Qp --print-format '%n' "$package")"
-              [[ "$package_name" == "minimalist-bin" ]] && printf '%s\\n' "$package"
+              [[ "$package_name" == "minimalist-bin" ]] && printf '%s\n' "$package"
             done
           )
           if [[ "${#packages[@]}" -ne 1 ]]; then
