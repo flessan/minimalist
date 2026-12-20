@@ -253,7 +253,7 @@ jobs:
           mapfile -t packages < <(
             for package in aur-validation/*.pkg.tar.zst; do
               [[ -f "$package" ]] || continue
-              package_name="$(pacman -Qp --print-format '%n' "$package")"
+              package_name="$(bsdtar -xOf "$package" .PKGINFO | sed -n 's/^pkgname = //p' | head -n1)"
               [[ "$package_name" == "minimalist-bin" ]] && printf '%s\n' "$package"
             done
           )
