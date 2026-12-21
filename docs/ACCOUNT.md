@@ -16,11 +16,21 @@ Click the initials in the upper-right corner, or press `m`. The menu is fully ke
 
 A partial command shows possible continuations in the footer. Esc cancels. The timeout defaults to 1100 ms. Text fields own their input. Global sequences are inactive while a form or context menu is open.
 
+## First-run connection and credentials
+
+If neither `TODOIST_API_TOKEN` nor a saved token is available, launching `minimalist` opens the connection wizard. Press `O` to open [Todoist Developer Settings](https://app.todoist.com/app/settings/integrations/developer), copy the API token in Todoist, return to the terminal, press `P`, paste it, and press Enter. The wizard verifies the token against Todoist before saving it.
+
+The saved token lives at `$XDG_CONFIG_HOME/minimalist/token` (normally `~/.config/minimalist/token`), with mode `0600`. The app config directory is restricted to `0700`. Token input is hidden, the token is not written to `config.toml`, `preferences.json`, logs or SQLite, and API errors never include the response body. Environment variable `TODOIST_API_TOKEN` overrides the saved token.
+
+Run `minimalist --connect` to replace the saved token. Account menu → **Forget saved token** or Settings → Account → **Forget saved token** removes only the local token file and disconnects this process; the local task cache remains. This does not revoke the token on Todoist. Revoke it separately in Todoist if it should no longer be accepted by the service.
+
+Run `minimalist --purge` to remove all Minimalist-owned XDG config, data and cache directories. The command requires an explicit confirmation; `--purge --yes` skips the prompt. Pacman package removal intentionally preserves files in user home directories. This protects preferences and cached tasks during normal uninstall or upgrades.
+
 ## Settings
 
 Use Up/Down to navigate. Tab switches between categories and controls. Left/Right or minus/plus adjust a value; Enter toggles or edits it. Click a category, then the control. Use Ctrl+U to clear a text field, Backspace to erase, Enter to apply, Esc to cancel. Enter hex colors as `#RRGGBB`. For a shortcut, enter the **notation** `O K` or `Ctrl+P`, not the chord itself. Application shortcuts support one to three strokes; existing workspace and task bindings remain printable single characters. Terminal-reserved chords and conflicting prefixes are rejected. Some terminal emulators do not distinguish every Ctrl combination.
 
-Appearance → Theme preset switches between Graphite, ANSI and Custom. Graphite supplies the default palette. Custom retains explicit TOML colors. Changing an individual palette entry returns to Custom. Sidebar and inspector widths use terminal columns; percentages override fixed widths. Stack height is a percentage of available rows. Appearance → Reset all preferences requires confirmation; it includes custom links and shortcuts, not credentials or tasks.
+Appearance → Theme preset switches between Graphite, ANSI and Custom. Graphite supplies the default palette. Custom retains explicit TOML colors. Changing an individual palette entry returns to Custom. Sidebar and inspector widths use terminal columns; percentages override fixed widths. Stack height is a percentage of available rows. Appearance → Reset all preferences requires confirmation; it includes custom links and shortcuts, not the saved token or task cache. Use Account → Forget saved token to remove the local credential.
 
 ### Storage
 
@@ -58,6 +68,8 @@ Use a disposable test account and isolated XDG directories on CachyOS under Hypr
 
 - Check Tab, Shift+Tab, arrows, Esc and literal OSGA in a new task. Close without saving. Exercise each account shortcut, prefix cancellation and timeout.
 - Click the profile, scroll menus, drag splits, resize the terminal and change theme and HEX colors. Check sidebar, preview, tasks and dialogs, then restart and verify settings.
+- Check first launch with isolated XDG directories: open the developer link, paste a valid test token, verify it is hidden, and restart to confirm the token is reused. Test invalid tokens, network failures and cancel/quit behavior without saving a credential.
+- Use Account → Forget saved token and confirm the next launch returns to onboarding while the task cache remains. Check `--connect`, environment-variable precedence, `--purge` cancellation and confirmed purge in disposable directories.
 - Compare profile, totals and goal with Todoist. Check guest permissions, cancel invitations and creation, disconnect and restart. Confirm offline tasks and credentials survive.
 - Test wl-copy with non-sensitive fixture text. Cancel ChatGPT first; confirm only the fixed home page opens after approval. Verify MCP clipboard and default browser, including missing helper errors.
 - Compare text and Markdown exports. With a test printer check `lpstat -d`, cancel once, then approve a single job and verify the queue. Check error feedback without a configured destination.

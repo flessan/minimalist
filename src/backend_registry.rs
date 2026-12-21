@@ -156,6 +156,12 @@ impl BackendRegistry {
         Ok(())
     }
 
+    /// Drop an active backend instance from memory without deleting its
+    /// credential-free metadata row from SQLite.
+    pub(crate) async fn remove_cached_backend(&self, uuid: &Uuid) -> bool {
+        self.backends.lock().await.remove(uuid).is_some()
+    }
+
     /// Get the storage instance (for creating SyncService instances).
     pub fn storage(&self) -> Arc<Mutex<LocalStorage>> {
         self.storage.clone()

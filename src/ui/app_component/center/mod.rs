@@ -1,5 +1,6 @@
 //! Account popover, command routing and settings. Account I/O is independent of task sync.
 use super::*;
+use crate::auth;
 use crate::backend::account::{valid_email, Profile, Request, Response, Stats, Team};
 use crate::preferences::Link;
 use crossterm::event::{KeyCode as K, KeyModifiers as Mods, MouseButton, MouseEvent, MouseEventKind as M};
@@ -44,6 +45,7 @@ enum Job {
     Mcp,
     Print(String),
     Disconnect,
+    ForgetToken,
     Reset,
     Remove(usize),
 }
@@ -248,7 +250,10 @@ impl AppComponent {
         match job {
             Job::Remote(req) => self.center.issue(self.sync_service.clone(), req),
             Job::Disconnect
-                if self.active_sync_task.is_some() || self.task_manager.is_writing() || self.center.account.writing =>
+                if self.active_sync_task.is_some()
+                    || self.task_manager.is_writing()
+                    || self.center.account.writing
+                    || self.center.account.pending > 0 =>
             {
                 self.center.note = "Wait for the active sync or write to finish".into()
             }
@@ -262,6 +267,31 @@ impl AppComponent {
                     &self.config.theme,
                 ));
             }
+            Job::ForgetToken
+                if self.active_sync_task.is_some()
+                    || self.task_manager.is_writing()
+                    || self.center.account.writing
+                    || self.center.account.pending > 0 =>
+            {
+                self.center.note = "Wait for the active sync or write to finish".into();
+            }
+            Job::ForgetToken => match auth::remove_saved_token() {
+                Err(error) => self.center.note = format!("Could not remove saved token: {error:#}"),
+                Ok(removed) => {
+                    self.sync_service.forget_backend();
+                    self.center.account = Account::default();
+                    self.center.show("");
+                    self.sync_component_data();
+                    let message = if std::env::var("TODOIST_API_TOKEN").is_ok_and(|value| !value.trim().is_empty()) {
+                        "Saved token removed · TODOIST_API_TOKEN still overrides it"
+                    } else if removed {
+                        "Saved token removed · restart Minimalist to connect again"
+                    } else {
+                        "Disconnected · no saved token file"
+                    };
+                    self.toast = Some(Toast::success(message, &self.config.theme));
+                }
+            },
             Job::Reset => self.apply_settings(Config::default()),
             Job::Remove(i) => {
                 let mut cfg = self.config.clone();
@@ -292,12 +322,29 @@ impl AppComponent {
                 c.show("");
                 return self.handle_global_key(KeyEvent::new(K::Char('G'), Mods::NONE));
             }
-            "Disconnect" if self.active_sync_task.is_some() || self.task_manager.is_writing() || c.account.writing => {
+            "Disconnect"
+                if self.active_sync_task.is_some()
+                    || self.task_manager.is_writing()
+                    || c.account.writing
+                    || c.account.pending > 0 =>
+            {
                 c.note = "Wait for the active sync or write to finish".into()
             }
             "Disconnect" => c.confirm(
-                "Disconnect this session? Cache and credentials are retained.",
+                "Disconnect this session? The saved token and cache are retained.",
                 Job::Disconnect,
+            ),
+            "Forget saved token"
+                if self.active_sync_task.is_some()
+                    || self.task_manager.is_writing()
+                    || c.account.writing
+                    || c.account.pending > 0 =>
+            {
+                c.note = "Wait for the active sync or write to finish".into()
+            }
+            "Forget saved token" => c.confirm(
+                "Remove the saved token and disconnect? Your local task cache will be kept. This does not revoke the token at Todoist.",
+                Job::ForgetToken,
             ),
             "Create team" if self.sync_service.is_debug_mode() => {
                 c.note = "Offline: restart with Todoist connected".into()

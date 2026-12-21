@@ -92,7 +92,13 @@ impl AppComponent {
             metric(a.stats.week()),
             metric(a.stats.completed_count)
         )));
-        rows.extend([action("Workspaces"), action("Reporting"), action("Retry"), action("Disconnect")]);
+        rows.extend([
+            action("Workspaces"),
+            action("Reporting"),
+            action("Retry"),
+            action("Disconnect"),
+            action("Forget saved token"),
+        ]);
         rows
     }
     pub(super) fn about_rows(&self) -> Vec<Row> {
@@ -131,7 +137,7 @@ impl AppComponent {
                 &["Profile", "Settings", "Workspaces", "Integrations"][..],
             ),
             ("Productivity", &["Reporting", "Export", "Changelog"]),
-            ("Account", &["Sync", "Disconnect"]),
+            ("Account", &["Sync", "Disconnect", "Forget saved token"]),
         ] {
             rows.push(info(format!("── {group}")));
             for &id in entries {
@@ -141,6 +147,7 @@ impl AppComponent {
                     "Changelog" => "What's new",
                     "Sync" => "Sync now",
                     "Disconnect" => "Disconnect Todoist",
+                    "Forget saved token" => "Forget saved token",
                     _ => id,
                 };
                 let key = self.config.preferences.shortcuts.get(id).map_or("", String::as_str);

@@ -6,7 +6,7 @@ pkgdesc='Terminal client for Todoist with a local SQLite cache'
 arch=('x86_64')
 url='https://github.com/flessan/minimalist'
 license=('MIT')
-depends=('glibc' 'gcc-libs' 'ca-certificates' 'bash' 'util-linux')
+depends=('glibc' 'gcc-libs' 'ca-certificates' 'bash' 'util-linux' 'xdg-utils')
 makedepends=('rust>=1.94')
 options=('!lto' '!debug')
 

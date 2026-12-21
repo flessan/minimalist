@@ -22,7 +22,9 @@ pub(crate) mod backend;
 pub mod backend_registry;
 
 /// Configuration module for managing application settings
+pub mod auth;
 pub mod config;
+pub mod onboarding;
 pub mod preferences;
 
 /// Application constants and default values
