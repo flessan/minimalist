@@ -190,7 +190,7 @@ impl Config {
         }
         if corrupt {
             config.shortcut_warnings.push(
-                "Unreadable preferences.json. Using legacy settings; next explicit edit backs up the damaged file."
+                "preferences.json could not be read. Using legacy TOML settings (or built-in defaults) for this launch; the file is kept and backed up on your next settings save."
                     .into(),
             );
         }

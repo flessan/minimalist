@@ -219,7 +219,7 @@ impl AppComponent {
                 Action::None
             }
             Key::Char('u') => self.undo.map_or(Action::None, Action::RestoreTask),
-            Key::Enter | Key::Char('v') => {
+            Key::Char('v') => {
                 self.workspace.detail = !self.workspace.detail;
                 self.workspace.focus = if self.workspace.detail {
                     Pane::Preview
@@ -228,7 +228,6 @@ impl AppComponent {
                 };
                 Action::None
             }
-            Key::Esc if self.workspace.detail => self.command(Key::Char('v')),
             Key::Char('a') => Action::ShowDialog(DialogType::TaskCreation {
                 default_project_uuid: match self.state.sidebar_selection {
                     SidebarSelection::Project(id) if self.config.preferences.contextual_project => Some(id),
@@ -303,6 +302,19 @@ impl AppComponent {
                 _ => {}
             }
             return Action::None;
+        }
+        // On the main workspace Enter is the keyboard right-click and
+        // opens the focused pane's Actions menu. Esc is the primary-click
+        // equivalent: show or hide details for the selected task.
+        if key.code == Key::Enter {
+            return self.command(Key::Char('M'));
+        }
+        if key.code == Key::Esc {
+            return self.command(Key::Char('v'));
+        }
+        // Keep the standard desktop context-menu chord as an alternative.
+        if key.code == Key::F(10) && key.modifiers.contains(KeyModifiers::SHIFT) {
+            return self.command(Key::Char('M'));
         }
         if key.modifiers.contains(KeyModifiers::ALT) {
             let direction = match key.code {
@@ -885,7 +897,7 @@ impl AppComponent {
             x += tab_width;
         }
 
-        let navigation = "j/k move · Home/End jump · PgUp/PgDn page";
+        let navigation = "j/k move · Enter actions · Esc details · Home/End jump";
         let navigation_width = navigation.chars().count() as u16;
         if x.saturating_add(navigation_width) <= row.right() {
             let target = Rect::new(x, row.y, navigation_width, 1);
@@ -894,5 +906,34 @@ impl AppComponent {
                 target,
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sync::tasks::tests::{populated_service, teardown};
+    use crossterm::event::KeyEvent;
+
+    #[tokio::test]
+    async fn enter_opens_actions_and_escape_toggles_task_details() {
+        let (path, db, service) = populated_service().await;
+        let mut app = AppComponent::new(service, crate::config::Config::default(), vec![]);
+
+        let _ = app.key(KeyEvent::new(Key::Enter, KeyModifiers::NONE));
+        assert_eq!(app.workspace.menu, Some(0));
+
+        app.key(KeyEvent::new(Key::Esc, KeyModifiers::NONE));
+        assert_eq!(app.workspace.menu, None);
+        assert!(!app.workspace.detail);
+
+        app.key(KeyEvent::new(Key::Esc, KeyModifiers::NONE));
+        assert!(app.workspace.detail);
+
+        app.key(KeyEvent::new(Key::Esc, KeyModifiers::NONE));
+        assert!(!app.workspace.detail);
+
+        drop(app);
+        teardown(path, db).await;
     }
 }

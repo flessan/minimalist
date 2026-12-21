@@ -6,8 +6,10 @@ This document lists all available keyboard shortcuts and TUI controls.
 
 - **Tab / Shift+Tab** or **Left / Right** Cycle visible panels outside dialogs
 - **Alt+H/J/K/L** or **Alt+Arrow keys** Move focus to the adjacent tiled pane; a direction without a neighbor does nothing
-- **v** Toggle full details; Esc returns to the list
-- **M** or **right click** Open the contextual action menu for the focused pane (tasks or sidebar). Choose with arrows and Enter, or click a row.
+- **Enter** Open the contextual Actions menu for the focused pane (keyboard right-click). Inside the menu, Enter selects the highlighted action and Esc closes it.
+- **Esc** Toggle details for the selected task when the main workspace is active (keyboard primary-click equivalent). In menus and dialogs, Esc keeps its normal back/cancel behavior.
+- **M**, **Shift+F10** or **right click** Open the contextual action menu for the focused pane (tasks or sidebar). Choose with arrows and Enter, or click a row.
+- **v** Toggle full details directly.
 - **Click** a footer action to invoke it; click `Tab panels` to cycle pane focus; click a search result to reveal its project and task.
 
 - **`j/k`** or **`↓/↑`** Move in focused panel or scroll details
@@ -23,7 +25,7 @@ This document lists all available keyboard shortcuts and TUI controls.
 
 - **Space**, **x** or **c**: complete the selected task; **u** reopens the last task completed in this session.
 - **`a`** or **`n`**: create a task in the current context.
-- **Enter** expands or closes task details. When navigation has focus it returns to the list.
+- **Enter** opens the contextual Actions menu on the main workspace. **Esc** toggles selected-task details; **v** remains the direct details toggle.
 - **z** cycles layouts, **i** toggles the inspector. **+**/**-** adjust the focused split. **0** resets layout and **S** saves it separately from config.toml.
 - **[** / **]** cycle focus. Use Alt+H/J/K/L or Alt+Arrow to move focus between adjacent panes.
 - **`a`** Create new task
@@ -50,9 +52,14 @@ This document lists all available keyboard shortcuts and TUI controls.
 - **`m`** Open the Account / application menu. Navigate with `j/k` or arrows, activate with Enter, and close with Esc. Existing preference files using `,` remain supported. See [application shortcuts](ACCOUNT.md).
 - **`?`** or **`h`** Toggle help panel
 - **`q`** Quit the application
-- **`Esc`** Close the dialog on screen. With no dialog open, quit the application.
+- **`Esc`** Cancel or go back in menus and dialogs. On the main workspace it toggles task details; use **`q`** or **`Ctrl+C`** to quit.
 - **`Ctrl+C`** Quit application
 - **`R`** Reload from the local cache. Available with `--debug` only.
+
+## Authentication wizard
+
+- **Enter** Verify and save the Todoist token.
+- **Shift+Enter** or **F2** Verify and use the token for this run only; it is not stored.
 
 ## Dialogs
 
