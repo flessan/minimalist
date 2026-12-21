@@ -88,17 +88,19 @@ async fn main() -> Result<()> {
         log::warn!("{warning}");
     }
 
-    // The setup wizard runs before opening SQLite. It verifies the token with
-    // Todoist, stores it outside the database, and never prints its value.
-    let api_token = if debug_mode {
+    // The setup wizard runs before opening SQLite. The regular Enter path saves
+    // a verified token; Shift+Enter keeps it only in the in-memory session.
+    let auth_session = if debug_mode {
         None
     } else if connect {
         onboarding::run().await?
     } else if let Some(token) = auth::load_token()? {
-        Some(token)
+        Some(onboarding::AuthSession { token, persist: true })
     } else {
         onboarding::run().await?
     };
+    let session_only = auth_session.as_ref().is_some_and(|session| !session.persist);
+    let api_token = auth_session.map(|session| session.token);
 
     if !debug_mode && api_token.is_none() {
         return Ok(());
@@ -135,7 +137,15 @@ async fn main() -> Result<()> {
     )
     .await
     {
-        Ok(Ok(sync_service)) => ui::run_app(sync_service, config, theme_warnings).await?,
+        Ok(Ok(sync_service)) => {
+            let result = ui::run_app(sync_service, config, theme_warnings).await;
+            if session_only {
+                // Releasing the process-local registry drops the temporary backend
+                // and its in-memory token. The SQLite task cache remains untouched.
+                drop(backend_registry);
+            }
+            result?;
+        },
         Ok(Err(error)) => return Err(error),
         Err(_) => return Err(anyhow::anyhow!("Sync service creation timed out")),
     }
