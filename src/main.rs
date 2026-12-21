@@ -41,17 +41,12 @@ async fn main() -> Result<()> {
         return Ok(());
     }
 
-    anyhow::ensure!(
-        !(debug_mode && connect),
-        "Use either --debug or --connect, not both"
-    );
+    anyhow::ensure!(!(debug_mode && connect), "Use either --debug or --connect, not both");
     anyhow::ensure!(!yes || purge, "--yes can only be used together with --purge");
 
     if purge {
         if !yes {
-            eprint!(
-                "Remove all local Minimalist settings, saved token, cache and task data? [y/N] "
-            );
+            eprint!("Remove all local Minimalist settings, saved token, cache and task data? [y/N] ");
             std::io::stderr().flush()?;
             let mut answer = String::new();
             std::io::stdin().read_line(&mut answer)?;
@@ -75,11 +70,7 @@ async fn main() -> Result<()> {
     }
 
     if generate_config {
-        anyhow::ensure!(
-            !path.try_exists()?,
-            "Configuration already exists: {}",
-            path.display()
-        );
+        anyhow::ensure!(!path.try_exists()?, "Configuration already exists: {}", path.display());
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)
                 .with_context(|| format!("Failed to create config directory: {}", parent.display()))?;
@@ -129,9 +120,7 @@ async fn main() -> Result<()> {
         .find(|backend| backend.backend_type == "todoist");
 
     let backend_uuid = if let Some(backend) = existing_todoist {
-        backend_registry
-            .update_backend(&backend.uuid, None, Some(credentials))
-            .await?;
+        backend_registry.update_backend(&backend.uuid, None, Some(credentials)).await?;
         backend.uuid
     } else {
         backend_registry
