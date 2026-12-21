@@ -7,8 +7,7 @@ use std::{
     time::Duration,
 };
 
-pub const TODOIST_DEVELOPER_URL: &str =
-    "https://app.todoist.com/app/settings/integrations/developer";
+pub const TODOIST_DEVELOPER_URL: &str = "https://app.todoist.com/app/settings/integrations/developer";
 const TODOIST_PROFILE_URL: &str = "https://api.todoist.com/api/v1/user";
 
 pub fn token_path() -> Result<PathBuf> {
@@ -40,8 +39,7 @@ pub fn save_token(token: &str) -> Result<()> {
 
 fn save_token_to(path: &Path, token: &str) -> Result<()> {
     let parent = path.parent().context("Token path has no parent directory")?;
-    fs::create_dir_all(parent)
-        .with_context(|| format!("Cannot create config directory {}", parent.display()))?;
+    fs::create_dir_all(parent).with_context(|| format!("Cannot create config directory {}", parent.display()))?;
 
     #[cfg(unix)]
     {
@@ -65,8 +63,7 @@ fn save_token_to(path: &Path, token: &str) -> Result<()> {
         file.write_all(b"\n")?;
         file.sync_all()?;
         drop(file);
-        fs::rename(&temporary, path)
-            .with_context(|| format!("Cannot save token to {}", path.display()))?;
+        fs::rename(&temporary, path).with_context(|| format!("Cannot save token to {}", path.display()))?;
 
         #[cfg(unix)]
         {
@@ -136,10 +133,7 @@ pub fn remove_saved_token() -> Result<bool> {
 /// This is opt-in; a package uninstall must not silently erase user files.
 pub fn purge_user_data() -> Result<usize> {
     let mut removed = 0;
-    for base in [dirs::config_dir(), dirs::data_dir(), dirs::cache_dir()]
-        .into_iter()
-        .flatten()
-    {
+    for base in [dirs::config_dir(), dirs::data_dir(), dirs::cache_dir()].into_iter().flatten() {
         if remove_app_directory(&base.join("minimalist"))? {
             removed += 1;
         }
