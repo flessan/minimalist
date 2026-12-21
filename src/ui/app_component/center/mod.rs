@@ -272,7 +272,7 @@ impl AppComponent {
             Job::ForgetToken => match auth::remove_saved_token() {
                 Err(error) => self.center.note = format!("Could not remove saved token: {error:#}"),
                 Ok(removed) => {
-                    self.sync_service.disconnect();
+                    self.sync_service.forget_backend();
                     self.center.account = Account::default();
                     self.center.show("");
                     self.sync_component_data();
