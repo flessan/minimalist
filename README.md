@@ -45,10 +45,12 @@ Pada peluncuran pertama, Minimalist membuka layar koneksi Todoist secara otomati
 
 1. Tekan `O` untuk membuka [Todoist Developer Settings](https://app.todoist.com/app/settings/integrations/developer).
 2. Di Todoist, salin API token milik akunmu.
-3. Kembali ke terminal, tekan `P`, lalu paste token dan tekan Enter.
-4. Minimalist memverifikasi token ke Todoist. Setelah valid, token disimpan otomatis dan kamu langsung masuk ke aplikasi.
+3. Kembali ke terminal, tekan `P`, lalu paste token.
+4. Tekan **Enter** untuk memverifikasi dan menyimpan token, atau **Shift+Enter** untuk memverifikasi dan memakainya hanya pada sesi ini.
 
-Token tidak ditampilkan saat diketik atau dipaste. Token tersimpan di `$XDG_CONFIG_HOME/minimalist/token` (default `~/.config/minimalist/token`) dengan permission `0600`; direktori aplikasi memakai `0700`. Token aktif hanya dimuat ke memori saat aplikasi berjalan dan tidak disimpan ke SQLite atau `preferences.json`.
+Token tidak ditampilkan saat diketik atau dipaste. Mode Enter menyimpan token di `$XDG_CONFIG_HOME/minimalist/token` (default `~/.config/minimalist/token`) dengan permission `0600`; direktori aplikasi memakai `0700`. Token aktif hanya dimuat ke memori dan tidak disimpan ke SQLite atau `preferences.json`.
+
+Mode Shift+Enter adalah **session-only login**: token diverifikasi dan digunakan hanya selama Minimalist berjalan, lalu backend sementara dilepas saat aplikasi keluar. Token tidak ditulis ke file atau SQLite. Cache task dan preferensi tetap ada. Token tersimpan yang sudah ada tidak diubah. Ini bukan `--purge` dan tidak mencabut token dari Todoist.
 
 Peluncuran berikutnya langsung menggunakan token tersimpan. Untuk mengganti atau menghubungkan ulang akun, jalankan:
 
@@ -119,13 +121,15 @@ Setelah tersimpan, konfirmasi menampilkan tujuan dan task baru dipilih. Jika kam
 | `PageUp`, `PageDown` | Pindah satu halaman pada sidebar/task list atau detail |
 | `Alt+H/J/K/L`, `Alt+Arrow` | Pindah focus antar-panel mengikuti arah panel |
 | `Ctrl+U`, `Ctrl+D` | Navigasi task setengah halaman ke atas / bawah |
-| `m`, `M`, `v` | `m` buka menu Account/aplikasi; `M` buka aksi kontekstual panel aktif; `v` buka/tutup detail |
+| `m`, `M`, `v` | `m` buka menu Account/aplikasi; `M` buka menu Actions; `v` buka/tutup detail |
 | `J/K`, Shift+↓/↑ | Pilih tampilan, label, atau project |
 | `H/L`, `b` | Lipat/buka cabang project, sembunyikan/tampilkan sidebar |
 | `a` / `n` | Buat task pada konteks saat ini |
 | `e`, `d` | Edit / hapus task (dengan konfirmasi untuk penghapusan) |
 | Space / `x` / `c` / klik checkbox | Selesaikan task. `u` membatalkan completion terakhir dalam sesi ini. |
-| Enter | Perbesar atau tutup detail task. Di sidebar: fokus ke daftar. |
+| Enter | Buka menu Actions pada panel aktif (padanan klik kanan keyboard). Di menu/dialog, pilih atau konfirmasi. |
+| Esc | Buka/tutup detail task terpilih (padanan aksi klik utama). Di menu/dialog, kembali atau batal. |
+| `Shift+F10` | Buka menu Actions, alternatif Enter dan `M`. |
 | `z`, `i`, `b` | Ganti layout, tampilkan/sembunyikan inspector atau sidebar |
 | `+`, `-`, `0`, `S` | Perbesar/perkecil split, reset, simpan workspace |
 | `p`, `t`, `T`, `w`, `W` | Ubah prioritas, jatuh tempo hari ini, besok, Senin, Sabtu |
@@ -133,7 +137,7 @@ Setelah tersimpan, konfirmasi menampilkan tujuan dan task baru dipilih. Jika kam
 | Tab / Shift+Tab | Pindah panel; di dialog memilih project berikut/sebelumnya atau parent project |
 | Enter / Esc di dialog | Simpan/konfirmasi atau tutup |
 | `/`, `r`, `G L` | Cari di cache, sinkronkan, lihat log |
-| `?` / `h`, `q` | Bantuan, keluar |
+| `?` / `h`, `q`, `Ctrl+C` | Bantuan, keluar |
 
 Klik memilih baris; roda mouse mengubah pilihan di panel di bawah pointer. Pilihan project berputar kembali ke awal. Saat membuat task, gunakan Inbox untuk tanpa project khusus. Parent project baru dapat dipilih dari project root non-Inbox. Task yang punya label sendiri tetap bisa ditemukan meski parent tidak berlabel. Subtask muncul di bawah parent yang sesuai, atau sebagai baris sendiri jika parent di luar hasil atau di grup tanggal lain.
 
