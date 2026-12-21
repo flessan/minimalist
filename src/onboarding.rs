@@ -3,7 +3,10 @@ use crate::auth;
 use anyhow::{Context, Result};
 use crossterm::{
     cursor::{Hide, MoveTo, Show},
-    event::{self, DisableBracketedPaste, EnableBracketedPaste, Event, KeyCode, KeyEventKind, KeyModifiers},
+    event::{
+        self, DisableBracketedPaste, EnableBracketedPaste, Event, KeyCode, KeyEventKind, KeyModifiers,
+        KeyboardEnhancementFlags, PopKeyboardEnhancementFlags, PushKeyboardEnhancementFlags,
+    },
     execute, queue,
     style::{Color, Print, ResetColor, SetForegroundColor},
     terminal::{self, disable_raw_mode, enable_raw_mode, Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen},
@@ -16,10 +19,14 @@ use std::{
 
 struct TerminalGuard {
     stdout: Stdout,
+    keyboard_enhancement: bool,
 }
 
 impl Drop for TerminalGuard {
     fn drop(&mut self) {
+        if self.keyboard_enhancement {
+            let _ = execute!(&mut self.stdout, PopKeyboardEnhancementFlags);
+        }
         let _ = execute!(&mut self.stdout, DisableBracketedPaste, LeaveAlternateScreen, Show);
         let _ = disable_raw_mode();
     }
@@ -47,6 +54,9 @@ enum TokenAction {
 }
 
 fn token_action(key: crossterm::event::KeyEvent) -> Option<TokenAction> {
+    if matches!(key.code, KeyCode::Char('l' | 'L')) {
+        return Some(TokenAction::Once);
+    }
     if key.code != KeyCode::Enter {
         return None;
     }
@@ -60,11 +70,19 @@ fn token_action(key: crossterm::event::KeyEvent) -> Option<TokenAction> {
 
 pub async fn run() -> Result<Option<AuthSession>> {
     enable_raw_mode().context("Could not enter terminal input mode")?;
-    let mut terminal = TerminalGuard { stdout: io::stdout() };
+    let mut terminal = TerminalGuard {
+        stdout: io::stdout(),
+        keyboard_enhancement: false,
+    };
     if let Err(error) = execute!(&mut terminal.stdout, EnterAlternateScreen, EnableBracketedPaste, Hide) {
         drop(terminal);
         return Err(error).context("Could not initialize the setup screen");
     }
+    terminal.keyboard_enhancement = execute!(
+        &mut terminal.stdout,
+        PushKeyboardEnhancementFlags(KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES)
+    )
+    .is_ok();
 
     let mut screen = Screen::Menu;
     let mut token = String::new();
@@ -217,7 +235,7 @@ fn draw(stdout: &mut Stdout, screen: &Screen, token: &str, status: &str) -> Resu
                 ),
                 String::new(),
                 "  [Enter] Verify and save".into(),
-                "  [Shift+Enter] Verify and use once (forget on exit)".into(),
+                "  [Shift+Enter or L] Verify and use once (forget on exit)".into(),
                 "  [Ctrl+U] Clear    [Esc] Back".into(),
             ]);
         }
@@ -262,8 +280,10 @@ mod tests {
     fn enter_saves_and_shift_enter_is_session_only() {
         let enter = crossterm::event::KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE);
         let shift_enter = crossterm::event::KeyEvent::new(KeyCode::Enter, KeyModifiers::SHIFT);
+        let fallback = crossterm::event::KeyEvent::new(KeyCode::Char('L'), KeyModifiers::NONE);
 
         assert!(matches!(token_action(enter), Some(TokenAction::Save)));
         assert!(matches!(token_action(shift_enter), Some(TokenAction::Once)));
+        assert!(matches!(token_action(fallback), Some(TokenAction::Once)));
     }
 }
