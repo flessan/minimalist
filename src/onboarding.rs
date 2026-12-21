@@ -1,6 +1,6 @@
 //! First-run Todoist connection wizard.
 use crate::auth;
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result};
 use crossterm::{
     cursor::{Hide, MoveTo, Show},
     event::{
