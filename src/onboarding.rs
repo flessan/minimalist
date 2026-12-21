@@ -54,7 +54,7 @@ enum TokenAction {
 }
 
 fn token_action(key: crossterm::event::KeyEvent) -> Option<TokenAction> {
-    if matches!(key.code, KeyCode::Char('l' | 'L')) {
+    if key.code == KeyCode::F(2) {
         return Some(TokenAction::Once);
     }
     if key.code != KeyCode::Enter {
@@ -235,7 +235,7 @@ fn draw(stdout: &mut Stdout, screen: &Screen, token: &str, status: &str) -> Resu
                 ),
                 String::new(),
                 "  [Enter] Verify and save".into(),
-                "  [Shift+Enter or L] Verify and use once (forget on exit)".into(),
+                "  [Shift+Enter or F2] Verify and use once (forget on exit)".into(),
                 "  [Ctrl+U] Clear    [Esc] Back".into(),
             ]);
         }
@@ -280,7 +280,7 @@ mod tests {
     fn enter_saves_and_shift_enter_is_session_only() {
         let enter = crossterm::event::KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE);
         let shift_enter = crossterm::event::KeyEvent::new(KeyCode::Enter, KeyModifiers::SHIFT);
-        let fallback = crossterm::event::KeyEvent::new(KeyCode::Char('L'), KeyModifiers::NONE);
+        let fallback = crossterm::event::KeyEvent::new(KeyCode::F(2), KeyModifiers::NONE);
 
         assert!(matches!(token_action(enter), Some(TokenAction::Save)));
         assert!(matches!(token_action(shift_enter), Some(TokenAction::Once)));
