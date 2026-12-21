@@ -56,6 +56,11 @@ This document lists all available keyboard shortcuts and TUI controls.
 - **`Ctrl+C`** Quit application
 - **`R`** Reload from the local cache. Available with `--debug` only.
 
+## Authentication wizard
+
+- **Enter** Verify and save the Todoist token.
+- **Shift+Enter** or **F2** Verify and use the token for this run only; it is not stored.
+
 ## Dialogs
 
 - **`Enter`** Confirm. Search: choose a result with Up/Down, then Enter to reveal it. Enter without a selection closes the dialog.
