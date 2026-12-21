@@ -152,7 +152,7 @@ pub async fn run() -> Result<Option<String>> {
 
 fn draw(stdout: &mut Stdout, screen: &Screen, token: &str, status: &str) -> Result<()> {
     let (width, height) = terminal::size().unwrap_or((80, 24));
-    let width = usize::from(width.max(40));
+    let width = usize::from(width);
     let mut lines = vec![
         String::new(),
         "  Minimalist".into(),
