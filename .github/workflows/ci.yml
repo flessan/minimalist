@@ -110,7 +110,7 @@ jobs:
     runs-on: ubuntu-latest
     container: archlinux:base-devel
     steps:
-      - run: pacman -Syu --noconfirm --needed git rust ca-certificates
+      - run: pacman -Syu --noconfirm --needed git rust ca-certificates xdg-utils
       - uses: actions/checkout@v6
       - name: Build and install as a native package
         run: |
