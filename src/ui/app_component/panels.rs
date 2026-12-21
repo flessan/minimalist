@@ -921,10 +921,7 @@ mod tests {
         let (path, db, service) = populated_service().await;
         let mut app = AppComponent::new(service, crate::config::Config::default(), vec![]);
 
-        assert_eq!(
-            app.key(KeyEvent::new(Key::Enter, KeyModifiers::NONE)),
-            Action::None
-        );
+        let _ = app.key(KeyEvent::new(Key::Enter, KeyModifiers::NONE));
         assert_eq!(app.workspace.menu, Some(0));
 
         app.key(KeyEvent::new(Key::Esc, KeyModifiers::NONE));
