@@ -3,9 +3,7 @@ use crate::auth;
 use anyhow::{Context, Result};
 use crossterm::{
     cursor::{Hide, MoveTo, Show},
-    event::{
-        self, DisableBracketedPaste, EnableBracketedPaste, Event, KeyCode, KeyEventKind, KeyModifiers,
-    },
+    event::{self, DisableBracketedPaste, EnableBracketedPaste, Event, KeyCode, KeyEventKind, KeyModifiers},
     execute, queue,
     style::{Color, Print, ResetColor, SetForegroundColor},
     terminal::{self, disable_raw_mode, enable_raw_mode, Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen},
@@ -22,12 +20,7 @@ struct TerminalGuard {
 
 impl Drop for TerminalGuard {
     fn drop(&mut self) {
-        let _ = execute!(
-            &mut self.stdout,
-            DisableBracketedPaste,
-            LeaveAlternateScreen,
-            Show
-        );
+        let _ = execute!(&mut self.stdout, DisableBracketedPaste, LeaveAlternateScreen, Show);
         let _ = disable_raw_mode();
     }
 }
@@ -41,12 +34,7 @@ enum Screen {
 pub async fn run() -> Result<Option<String>> {
     enable_raw_mode().context("Could not enter terminal input mode")?;
     let mut stdout = io::stdout();
-    if let Err(error) = execute!(
-        &mut stdout,
-        EnterAlternateScreen,
-        EnableBracketedPaste,
-        Hide
-    ) {
+    if let Err(error) = execute!(&mut stdout, EnterAlternateScreen, EnableBracketedPaste, Hide) {
         let _ = disable_raw_mode();
         return Err(error).context("Could not initialize the setup screen");
     }
@@ -187,7 +175,10 @@ fn draw(stdout: &mut Stdout, screen: &Screen, token: &str, status: &str) -> Resu
                 "  Paste or type your API token below.".into(),
                 "  Token contents are hidden while you enter them.".into(),
                 String::new(),
-                format!("  Token: {}", "•".repeat(token.chars().count().min(width.saturating_sub(12)))),
+                format!(
+                    "  Token: {}",
+                    "•".repeat(token.chars().count().min(width.saturating_sub(12)))
+                ),
                 String::new(),
                 "  [Enter] Verify and save    [Ctrl+U] Clear    [Esc] Back".into(),
             ]);
