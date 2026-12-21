@@ -228,7 +228,6 @@ impl AppComponent {
                 };
                 Action::None
             }
-            Key::Esc if self.workspace.detail => self.command(Key::Char('v')),
             Key::Char('a') => Action::ShowDialog(DialogType::TaskCreation {
                 default_project_uuid: match self.state.sidebar_selection {
                     SidebarSelection::Project(id) if self.config.preferences.contextual_project => Some(id),
@@ -907,5 +906,38 @@ impl AppComponent {
                 target,
             );
         }
+    }
+}
+
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sync::tasks::tests::{populated_service, teardown};
+    use crossterm::event::KeyEvent;
+
+    #[tokio::test]
+    async fn enter_opens_actions_and_escape_toggles_task_details() {
+        let (path, db, service) = populated_service().await;
+        let mut app = AppComponent::new(service, crate::config::Config::default(), vec![]);
+
+        assert_eq!(
+            app.key(KeyEvent::new(Key::Enter, KeyModifiers::NONE)),
+            Action::None
+        );
+        assert_eq!(app.workspace.menu, Some(0));
+
+        app.key(KeyEvent::new(Key::Esc, KeyModifiers::NONE));
+        assert_eq!(app.workspace.menu, None);
+        assert!(!app.workspace.detail);
+
+        app.key(KeyEvent::new(Key::Esc, KeyModifiers::NONE));
+        assert!(app.workspace.detail);
+
+        app.key(KeyEvent::new(Key::Esc, KeyModifiers::NONE));
+        assert!(!app.workspace.detail);
+
+        drop(app);
+        teardown(path, db).await;
     }
 }
