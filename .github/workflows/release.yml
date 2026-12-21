@@ -22,7 +22,7 @@ jobs:
       PACMAN_SIGNING_KEY_ID: ${{ vars.PACMAN_SIGNING_KEY_ID }}
     steps:
       - name: Install Arch build tools
-        run: pacman -Syu --noconfirm --needed base-devel git rust gnupg ca-certificates zstd
+        run: pacman -Syu --noconfirm --needed base-devel git rust gnupg ca-certificates xdg-utils zstd
 
       - name: Checkout tagged source
         uses: actions/checkout@v6
@@ -228,7 +228,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - name: Install Arch packaging tools
-        run: pacman -Syu --noconfirm --needed base-devel libarchive ca-certificates
+        run: pacman -Syu --noconfirm --needed base-devel libarchive ca-certificates xdg-utils
 
       - name: Download generated AUR recipe
         uses: actions/download-artifact@v4
