@@ -250,7 +250,10 @@ impl AppComponent {
         match job {
             Job::Remote(req) => self.center.issue(self.sync_service.clone(), req),
             Job::Disconnect
-                if self.active_sync_task.is_some() || self.task_manager.is_writing() || self.center.account.writing || self.center.account.pending > 0 =>
+                if self.active_sync_task.is_some()
+                    || self.task_manager.is_writing()
+                    || self.center.account.writing
+                    || self.center.account.pending > 0 =>
             {
                 self.center.note = "Wait for the active sync or write to finish".into()
             }
@@ -265,7 +268,10 @@ impl AppComponent {
                 ));
             }
             Job::ForgetToken
-                if self.active_sync_task.is_some() || self.task_manager.is_writing() || self.center.account.writing =>
+                if self.active_sync_task.is_some()
+                    || self.task_manager.is_writing()
+                    || self.center.account.writing
+                    || self.center.account.pending > 0 =>
             {
                 self.center.note = "Wait for the active sync or write to finish".into();
             }
@@ -316,7 +322,12 @@ impl AppComponent {
                 c.show("");
                 return self.handle_global_key(KeyEvent::new(K::Char('G'), Mods::NONE));
             }
-            "Disconnect" if self.active_sync_task.is_some() || self.task_manager.is_writing() || c.account.writing || c.account.pending > 0 => {
+            "Disconnect"
+                if self.active_sync_task.is_some()
+                    || self.task_manager.is_writing()
+                    || c.account.writing
+                    || c.account.pending > 0 =>
+            {
                 c.note = "Wait for the active sync or write to finish".into()
             }
             "Disconnect" => c.confirm(
@@ -324,7 +335,10 @@ impl AppComponent {
                 Job::Disconnect,
             ),
             "Forget saved token"
-                if self.active_sync_task.is_some() || self.task_manager.is_writing() || c.account.writing =>
+                if self.active_sync_task.is_some()
+                    || self.task_manager.is_writing()
+                    || c.account.writing
+                    || c.account.pending > 0 =>
             {
                 c.note = "Wait for the active sync or write to finish".into()
             }
