@@ -99,7 +99,7 @@ pub async fn run() -> Result<Option<AuthSession>> {
                 let pasted = pasted.trim();
                 if token.len().saturating_add(pasted.len()) <= 4096 {
                     token.push_str(pasted);
-                    status = "Token pasted. Enter verifies and saves; Shift+Enter uses it once.".into();
+                    status = "Token pasted. Enter saves; Shift+Enter or F2 uses it once.".into();
                 } else {
                     status = "Token is too long; clear the field and paste again.".into();
                 }
@@ -209,7 +209,7 @@ fn draw(stdout: &mut Stdout, screen: &Screen, token: &str, status: &str) -> Resu
         String::new(),
         "  Minimalist needs a Todoist API token to sync tasks.".into(),
         "  The token is verified with Todoist before it is used.".into(),
-        "  Enter saves it; Shift+Enter keeps it only for this run.".into(),
+        "  Enter saves it; Shift+Enter or F2 keeps it only for this run.".into(),
         String::new(),
     ];
 
@@ -277,7 +277,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn enter_saves_and_shift_enter_is_session_only() {
+    fn enter_saves_and_shift_enter_or_f2_is_session_only() {
         let enter = crossterm::event::KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE);
         let shift_enter = crossterm::event::KeyEvent::new(KeyCode::Enter, KeyModifiers::SHIFT);
         let fallback = crossterm::event::KeyEvent::new(KeyCode::F(2), KeyModifiers::NONE);
