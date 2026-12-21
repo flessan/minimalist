@@ -46,7 +46,7 @@ Pada peluncuran pertama, Minimalist membuka layar koneksi Todoist secara otomati
 1. Tekan `O` untuk membuka [Todoist Developer Settings](https://app.todoist.com/app/settings/integrations/developer).
 2. Di Todoist, salin API token milik akunmu.
 3. Kembali ke terminal, tekan `P`, lalu paste token.
-4. Tekan **Enter** untuk memverifikasi dan menyimpan token, atau **Shift+Enter** untuk memverifikasi dan memakainya hanya pada sesi ini.
+4. Tekan **Enter** untuk memverifikasi dan menyimpan token, atau **Shift+Enter** untuk memverifikasi dan memakainya hanya pada sesi ini. Jika terminal tidak membedakan Shift+Enter, gunakan **F2**.
 
 Token tidak ditampilkan saat diketik atau dipaste. Mode Enter menyimpan token di `$XDG_CONFIG_HOME/minimalist/token` (default `~/.config/minimalist/token`) dengan permission `0600`; direktori aplikasi memakai `0700`. Token aktif hanya dimuat ke memori dan tidak disimpan ke SQLite atau `preferences.json`.
 
