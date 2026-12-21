@@ -34,12 +34,7 @@ enum Screen {
 pub async fn run() -> Result<Option<String>> {
     enable_raw_mode().context("Could not enter terminal input mode")?;
     let mut terminal = TerminalGuard { stdout: io::stdout() };
-    if let Err(error) = execute!(
-        &mut terminal.stdout,
-        EnterAlternateScreen,
-        EnableBracketedPaste,
-        Hide
-    ) {
+    if let Err(error) = execute!(&mut terminal.stdout, EnterAlternateScreen, EnableBracketedPaste, Hide) {
         drop(terminal);
         return Err(error).context("Could not initialize the setup screen");
     }
