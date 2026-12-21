@@ -41,24 +41,32 @@ Jalankan `makepkg` sebagai pengguna biasa, bukan dengan `sudo`. Build lokal tida
 
 ## Autentikasi
 
-Ambil token dari [pengaturan developer Todoist](https://app.todoist.com/app/settings/integrations/developer). `TODOIST_API_TOKEN` dari environment proses diutamakan. Jika session manager tidak menyediakannya, gunakan file teks berisi satu token, bukan `KEY=value`. Contoh **Bash**, tanpa token di riwayat perintah atau argumen proses eksternal:
+Pada peluncuran pertama, Minimalist membuka layar koneksi Todoist secara otomatis.
 
-```bash
-(
-  set +x
-  umask 077
-  dir="${XDG_CONFIG_HOME:-$HOME/.config}/minimalist"
-  mkdir -p "$dir" || exit 1
-  # Jangan menimpa credential yang sudah ada.
-  set -C
-  read -rsp 'Token Todoist: ' secret || exit 1
-  echo
-  printf '%s\n' "$secret" > "$dir/token"
-)
-minimalist
+1. Tekan `O` untuk membuka [Todoist Developer Settings](https://app.todoist.com/app/settings/integrations/developer).
+2. Di Todoist, salin API token milik akunmu.
+3. Kembali ke terminal, tekan `P`, lalu paste token dan tekan Enter.
+4. Minimalist memverifikasi token ke Todoist. Setelah valid, token disimpan otomatis dan kamu langsung masuk ke aplikasi.
+
+Token tidak ditampilkan saat diketik atau dipaste. Token tersimpan di `$XDG_CONFIG_HOME/minimalist/token` (default `~/.config/minimalist/token`) dengan permission `0600`; direktori aplikasi memakai `0700`. Token aktif hanya dimuat ke memori saat aplikasi berjalan dan tidak disimpan ke SQLite atau `preferences.json`.
+
+Peluncuran berikutnya langsung menggunakan token tersimpan. Untuk mengganti atau menghubungkan ulang akun, jalankan:
+
+```sh
+minimalist --connect
 ```
 
-File `token` harus berupa file biasa dengan mode `0600`, bukan symlink. Jangan menaruh token di `config.toml`, argumen CLI, log, atau konfigurasi compositor. Tidak perlu export dari `.bashrc`. Minimalist menyimpan credential aktif di memori, bukan sebagai token baru di SQLite. Kolom credential Todoist lama dikosongkan pada cache yang dibuka. Ini bukan jaminan penghapusan forensik; lindungi backup dan rotasi token lama bila perlu.
+Di menu Account atau Settings → Account, pilih **Forget saved token** untuk menghapus file token lokal dan memutus koneksi sesi. Cache task tetap disimpan. Tindakan ini tidak mencabut token dari server Todoist; cabut token di pengaturan akun Todoist bila token juga perlu dinonaktifkan di sana.
+
+Environment variable `TODOIST_API_TOKEN` tetap didukung dan memiliki prioritas di atas file token. Hapus override dari sesi shell dengan `unset TODOIST_API_TOKEN` agar token tersimpan yang digunakan.
+
+Untuk menghapus seluruh konfigurasi, preferensi, token, cache, dan data lokal Minimalist secara eksplisit:
+
+```sh
+minimalist --purge
+```
+
+Perintah meminta konfirmasi. Gunakan `minimalist --purge --yes` hanya saat memang ingin melewati prompt. Menghapus paket dengan Pacman tidak otomatis menghapus data di direktori home; data pengguna sengaja dipertahankan agar uninstall atau upgrade tidak menghilangkan task cache dan preferensi tanpa persetujuan.
 
 ## Pengaturan dan data
 
