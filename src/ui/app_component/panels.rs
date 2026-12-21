@@ -909,7 +909,6 @@ impl AppComponent {
     }
 }
 
-
 #[cfg(test)]
 mod tests {
     use super::*;
