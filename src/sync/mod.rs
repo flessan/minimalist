@@ -198,7 +198,7 @@ impl SyncService {
         self.disconnect();
         let registry = self.backend_registry.clone();
         let uuid = self.backend_uuid;
-        tokio::spawn(async move {
+        let _cleanup = tokio::spawn(async move {
             registry.remove_cached_backend(&uuid).await;
         });
     }
