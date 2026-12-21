@@ -192,6 +192,17 @@ impl SyncService {
         self.disconnected.store(true, std::sync::atomic::Ordering::Release);
     }
 
+    /// Disconnect and evict the active backend object from memory.
+    /// The registry keeps only its credential-free metadata row for reconnection.
+    pub(crate) fn forget_backend(&self) {
+        self.disconnect();
+        let registry = self.backend_registry.clone();
+        let uuid = self.backend_uuid;
+        tokio::spawn(async move {
+            registry.remove_cached_backend(&uuid).await;
+        });
+    }
+
     /// Performs a full synchronization with the remote backend.
     ///
     /// This method fetches all projects, tasks, labels, and sections from the remote backend
