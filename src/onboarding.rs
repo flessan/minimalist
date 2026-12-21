@@ -32,6 +32,7 @@ impl Drop for TerminalGuard {
     }
 }
 
+#[derive(Clone, Copy)]
 enum Screen {
     Menu,
     Token,
