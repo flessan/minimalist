@@ -145,7 +145,7 @@ async fn main() -> Result<()> {
                 drop(backend_registry);
             }
             result?;
-        },
+        }
         Ok(Err(error)) => return Err(error),
         Err(_) => return Err(anyhow::anyhow!("Sync service creation timed out")),
     }
