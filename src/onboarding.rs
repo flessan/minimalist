@@ -33,12 +33,16 @@ enum Screen {
 
 pub async fn run() -> Result<Option<String>> {
     enable_raw_mode().context("Could not enter terminal input mode")?;
-    let mut stdout = io::stdout();
-    if let Err(error) = execute!(&mut stdout, EnterAlternateScreen, EnableBracketedPaste, Hide) {
-        let _ = disable_raw_mode();
+    let mut terminal = TerminalGuard { stdout: io::stdout() };
+    if let Err(error) = execute!(
+        &mut terminal.stdout,
+        EnterAlternateScreen,
+        EnableBracketedPaste,
+        Hide
+    ) {
+        drop(terminal);
         return Err(error).context("Could not initialize the setup screen");
     }
-    let mut terminal = TerminalGuard { stdout };
 
     let mut screen = Screen::Menu;
     let mut token = String::new();
