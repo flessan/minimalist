@@ -1,4 +1,9 @@
-# Minimalist
+<div align="center">
+
+<img style="width: 324px" src="https://raw.githubusercontent.com/flessan/minimalist/refs/heads/main/docs/images/logo.svg">
+
+</div>
+
 
 Klien Todoist berbasis terminal untuk Linux. Minimalist memakai Rust, Ratatui, Crossterm, Tokio, dan SQLite. Tampilan dibuka dari cache, lalu diperbarui dari Todoist. Perubahan task membutuhkan koneksi; tidak ada antrean edit offline.
 
@@ -9,8 +14,7 @@ Klien Todoist berbasis terminal untuk Linux. Minimalist memakai Rust, Ratatui, C
 Minimalist menyediakan repository pacman bertanda tangan. GitHub Actions membangun paket di runner Arch Linux dan menerbitkannya melalui GitHub Pages. Setelah repository ditambahkan sekali, instal dan perbarui seperti paket biasa:
 
 ```sh
-yay -S minimalist
-yay -Syu
+yay -Syyu minimalist
 ```
 
 Lihat [panduan distribusi](docs/DISTRIBUTION.md) untuk impor kunci, konfigurasi `/etc/pacman.conf`, setup GitHub Pages, serta proses release. Tidak perlu memasang Rust/Cargo atau menjalankan `makepkg` di laptop untuk jalur ini.
