@@ -1,0 +1,11 @@
+<svg xmlns="http://w3.org" viewBox="0 0 512 512" role="img" aria-labelledby="minimalist">
+  <path d="M108 398V154c0-28 33-42 54-22l76 76 112-104c22-20 54-5 54 25v182"
+        fill="none"
+        stroke="#FFFFFF"
+        stroke-width="38"
+        stroke-linecap="round"
+        stroke-linejoin="round"/>
+
+  <!-- Completion Period Dot -->
+  <circle cx="404" cy="382" r="21" fill="#FFFFFF"/>
+</svg>
